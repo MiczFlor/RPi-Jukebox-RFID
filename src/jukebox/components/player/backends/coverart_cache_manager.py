@@ -18,6 +18,7 @@ CACHE_PENDING = 'CACHE_PENDING'
 CACHE_SCHEMA_VERSION = '2'
 CACHE_SCHEMA_MARKER = '.cache-schema'
 
+
 logger = logging.getLogger('jb.CoverartCacheManager')
 cfg = jukebox.cfghandler.get_handler('jukebox')
 
