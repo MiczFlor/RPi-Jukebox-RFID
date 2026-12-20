@@ -344,7 +344,8 @@ class SpotifyWebApiClient:
 
     def _check_rate_limit(self):
         # Requests sent during a 429 cooldown extend Spotify's ban, so fail locally instead.
-        remaining = self._rate_limited_until - self._clock()
+        with self._call_lock:
+            remaining = self._rate_limited_until - self._clock()
         if remaining > 0:
             raise SpotifyError(
                 f'Spotify rate limit active; retry in {int(remaining) + 1} s',
@@ -357,7 +358,9 @@ class SpotifyWebApiClient:
             retry_after = max(1, int(response.headers.get('Retry-After', 30)))
         except ValueError:
             retry_after = 30
-        self._rate_limited_until = self._clock() + retry_after
+        with self._call_lock:
+            # Overlapping requests can receive different Retry-After values.
+            self._rate_limited_until = max(self._rate_limited_until, self._clock() + retry_after)
         logger.warning('Spotify rate limit hit; pausing API requests for %s s', retry_after)
 
     def request(self, method, path, *, params=None, json_body=None, retry=True):
@@ -388,6 +391,7 @@ class SpotifyWebApiClient:
             )
         if response.status_code == 429:
             self._start_rate_limit_cooldown(response)
+            raise SpotifyError(_spotify_error_message(response), status=429, code='spotify_rate_limited')
         if not response.ok:
             raise SpotifyError(
                 _spotify_error_message(response),

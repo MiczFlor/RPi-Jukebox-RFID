@@ -415,6 +415,12 @@ def test_coordinator_infers_spotify_backend_from_content_uri():
     local.play_single.assert_not_called()
 
 
+def test_play_by_queue_position_is_unsupported_on_spotify():
+    player = SpotifyPlayer.__new__(SpotifyPlayer)
+    with pytest.raises(NotImplementedError, match='queue position'):
+        player.play(0)
+
+
 def test_player_transfers_to_librespot_before_starting_context(monkeypatch):
     monkeypatch.setattr(
         spotify_backend.multitimer,
@@ -639,7 +645,10 @@ def test_web_api_pauses_requests_until_retry_after_expires():
     with pytest.raises(SpotifyError) as first:
         api.get('/me/player/devices')
     assert first.value.status == 429
+    assert first.value.code == 'spotify_rate_limited'
 
+    # A second request already in flight must not shorten the first cooldown.
+    api._start_rate_limit_cooldown(SimpleNamespace(headers={'Retry-After': '1'}))
     now[0] = 119
     with pytest.raises(SpotifyError) as blocked:
         api.get('/me/player/devices')

@@ -62,7 +62,9 @@ For a new installation, follow the regular
 3. Register the displayed redirect URI in the Spotify dashboard and press
    Enter to accept it. Enter a different URI only for custom HTTPS or tunnel
    setups.
-4. Choose a Spotify Connect device name or keep `Phoniebox`.
+4. Choose a distinct Spotify Connect device name for each box. For two boxes
+   that play simultaneously, pair and authorize each with its own Premium
+   account. Spotify allows one playback session per account.
 
 The installer downloads the pinned, checksum-verified librespot build for
 ARMv7, ARM64, or AMD64, creates its user service, enables Spotify in

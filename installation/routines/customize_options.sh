@@ -237,7 +237,8 @@ Keep the SSH session open, browse to http://127.0.0.1:3000,
 then select Settings > Spotify > Connect."
     fi
 
-    print_c "Spotify Connect device name [${SPOTIFY_DEVICE_NAME}]:"
+    print_c "Give each Phoniebox a distinct Spotify Connect device name.
+Spotify Connect device name [${SPOTIFY_DEVICE_NAME}]:"
     read -r response
     response="${response:-$SPOTIFY_DEVICE_NAME}"
     if [[ ! "${response}" =~ ^[A-Za-z0-9._\ -]+$ ]]; then

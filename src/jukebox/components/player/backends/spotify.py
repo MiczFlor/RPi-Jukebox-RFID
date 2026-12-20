@@ -51,7 +51,9 @@ class SpotifyPlayer:
     def get_player_type_and_version(self):
         return 'Spotify Web API with librespot'
 
-    def play(self):
+    def play(self, pos=None):
+        if pos is not None:
+            raise NotImplementedError('Spotify does not support playback by queue position.')
         self._start_playback()
         self._poll_status()
 
