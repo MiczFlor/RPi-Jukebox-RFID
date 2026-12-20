@@ -14,10 +14,11 @@ services:
       - $XDG_RUNTIME_DIR/pulse/native:/tmp/pulse-sock
 
   spotify:
+    # Spotify Connect advertises the receiver to apps on the LAN using mDNS.
+    network_mode: host
     build:
       args:
         - UID=${UID:-1000}
-        - USER=spotify
     environment:
       - PULSE_SERVER=unix:/tmp/pulse-sock
     volumes:

@@ -23,20 +23,15 @@ services:
     build:
       args:
         - UID=1000
-        - USER=spotify
-        - LIBRESPOT_SOURCE_REPOSITORY=${LIBRESPOT_SOURCE_REPOSITORY:-MiczFlor/RPi-Jukebox-RFID}
-        - LIBRESPOT_UPSTREAM_REPOSITORY=MiczFlor/RPi-Jukebox-RFID
       context: ../
-      dockerfile: ./docker/Dockerfile.librespot
+      dockerfile: ./docker/Dockerfile.soloist
     container_name: spotify
-    image: phoniebox/librespot
+    image: phoniebox/soloist
     environment:
       - PULSE_SERVER=tcp:host.docker.internal:4713
-    restart: unless-stopped
-    stdin_open: true
-    tty: true
+    restart: "on-failure:3"
     volumes:
-      - spotify-cache:/cache
+      - spotify-soloist:/home/spotify/.local
 
   jukebox:
     build:
@@ -84,4 +79,4 @@ services:
       - /home/node/webapp/node_modules
 
 volumes:
-  spotify-cache:
+  spotify-soloist:

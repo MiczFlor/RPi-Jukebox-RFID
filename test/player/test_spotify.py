@@ -421,7 +421,7 @@ def test_play_by_queue_position_is_unsupported_on_spotify():
         player.play(0)
 
 
-def test_player_transfers_to_librespot_before_starting_context(monkeypatch):
+def test_player_transfers_to_connect_device_before_starting_context(monkeypatch):
     monkeypatch.setattr(
         spotify_backend.multitimer,
         'GenericEndlessTimerClass',

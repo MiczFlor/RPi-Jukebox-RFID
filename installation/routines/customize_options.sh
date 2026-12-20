@@ -185,7 +185,9 @@ Spotify support will not be installed."
   print_c "----------------------- SPOTIFY -------------------------
 
 Spotify playback requires a Premium account and a Spotify
-developer app. Librespot will be installed as a user service.
+developer app for the Web App. The Soloist receiver also needs
+a personal API key from https://developer.spotify.com/dashboard/soloist.
+You will enter that key on the Pi after installation.
 
 Would you like to install Spotify support? [y/N]"
   read -r response

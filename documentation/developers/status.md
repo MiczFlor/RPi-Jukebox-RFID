@@ -194,7 +194,7 @@ Topics marked _in progress_ are already in the process of implementation by comm
 
 ### Spotify
 
-- [x] Spotify Connect audio rendering through librespot
+- [x] Spotify Connect audio rendering through Spotify Soloist
 - [x] Web API authentication and playback control
 - [x] Account and curated Spotify content in the Web App library
 - [x] RFID assignment through the existing player commands

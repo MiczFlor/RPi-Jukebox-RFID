@@ -186,8 +186,8 @@ The Dockerfile is defined to start all Phoniebox related services.
 
 Open <http://localhost:3000> in your browser to see the Web App.
 
-Spotify is available through the optional `spotify` Compose profile and
-requires two authorization steps. See the
+On Linux the optional `spotify` Compose profile runs Spotify Soloist. On
+Docker Desktop the receiver runs on the host for LAN discovery. See the
 [Docker Spotify setup](../builders/spotify.md#docker-development-setup) for
 host-specific commands, audio setup, and credential persistence.
 
