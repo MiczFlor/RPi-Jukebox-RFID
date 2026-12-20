@@ -121,8 +121,8 @@ from typing import (Callable, Iterable, List, Optional)
 
 logger = logging.getLogger('jb.pub.server')
 
-# Maximum number of messages waiting for the PublishServer. Further messages are dropped (as a ZeroMQ PUB socket did
-# when reaching its high water mark) so a stalled server cannot exhaust the memory
+# Maximum number of messages waiting for the PublishServer. Further messages are dropped so publishers never block
+# and a stalled server cannot exhaust the memory
 INBOX_SIZE = 10000
 
 _CMD_SUBSCRIBE = b'subscribe'

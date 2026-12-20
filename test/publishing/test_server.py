@@ -133,7 +133,7 @@ def test_late_subscriber_gets_cached_state_of_its_topics(publisher):
 
 
 def test_new_subscription_resends_cached_state_to_all_subscribers(publisher):
-    # Same behaviour as the former ZeroMQ XPUB proxy: the cache is resent to every matching subscriber
+    # The cache is resent to every matching subscriber, not only to the new one
     first = Subscriber()
     wait_for_subscription(publisher, first)
     publisher.send('core.version', 'v1')

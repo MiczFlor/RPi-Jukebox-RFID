@@ -14,17 +14,6 @@ _jukebox_core_install_python_requirements() {
   fi
   source "$VIRTUAL_ENV/bin/activate"
 
-  # The Jukebox no longer uses PyZMQ. Older installations put a draft-enabled
-  # PyZMQ inside the venv: remove it. Inspect package metadata instead of
-  # importing zmq so a broken native extension can still be removed.
-  local pyzmq_path
-  pyzmq_path=$(python -c \
-    'from importlib.metadata import distribution; print(distribution("pyzmq").locate_file(""))' \
-    2>/dev/null || true)
-  if [[ "${pyzmq_path}" == "${VIRTUAL_ENV}/"* ]]; then
-    python -m pip uninstall -y pyzmq
-  fi
-
   # Build tooling is needed for native Python dependencies, but is not part of
   # the Jukebox runtime requirements.
   pip install --upgrade pip setuptools wheel

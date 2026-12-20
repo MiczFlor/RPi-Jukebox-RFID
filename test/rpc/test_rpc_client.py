@@ -73,9 +73,9 @@ def test_default_address_is_the_http_rpc_endpoint():
     assert RpcClient().address == DEFAULT_ADDRESS == 'http://localhost:5556/api/v1/rpc'
 
 
-def test_zeromq_addresses_are_rejected():
+def test_non_http_addresses_are_rejected():
     with pytest.raises(ValueError, match='expected an http:// URL'):
-        RpcClient('tcp://localhost:5555')
+        RpcClient('tcp://localhost:5556')
 
 
 def test_enque_returns_the_result(rpc_url):

@@ -108,15 +108,15 @@ def test_c_client_reports_http_errors(pbc, rpc_server, monkeypatch):
     assert 'HTTP status 413: {"error": "Request body exceeds 1 MiB."}' in result.stdout
 
 
-def test_c_client_rejects_zeromq_addresses(pbc):
+def test_c_client_rejects_non_http_addresses(pbc):
     result = subprocess.run(
-        [pbc, '-a', 'tcp://localhost:5555', '-p', 'player', '-o', 'ctrl', '-m', 'play'],
+        [pbc, '-a', 'tcp://localhost:5556', '-p', 'player', '-o', 'ctrl', '-m', 'play'],
         capture_output=True,
         text=True,
         timeout=5,
     )
 
-    assert "Unsupported address 'tcp://localhost:5555'" in result.stderr
+    assert "Unsupported address 'tcp://localhost:5556'" in result.stderr
 
 
 def test_c_client_reports_unreachable_server(pbc):

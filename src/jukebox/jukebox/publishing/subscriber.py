@@ -13,7 +13,7 @@ import jukebox.publishing.server as server
 
 logger = logging.getLogger('jb.pub.subscriber')
 
-# Messages a subscriber holds before dropping new ones (the default ZeroMQ high water mark)
+# Messages a subscriber holds before dropping new ones
 QUEUE_SIZE = 1000
 
 
