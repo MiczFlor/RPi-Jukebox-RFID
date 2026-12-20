@@ -7,6 +7,7 @@ ROOT = Path(__file__).parents[2]
 DEFAULTS = ROOT / 'installation' / 'includes' / '01_default_config.sh'
 OPTIONS = ROOT / 'installation' / 'routines' / 'customize_options.sh'
 SETUP = ROOT / 'installation' / 'routines' / 'setup_spotify.sh'
+PREPARE_DEPENDENCIES = ROOT / 'installation' / 'routines' / 'prepare_dependencies.sh'
 DEFAULT_REDIRECT_URI = (
     'http://127.0.0.1:3000/api/v1/spotify/oauth/callback'
 )
@@ -130,6 +131,10 @@ def test_spotify_finish_message_explains_default_redirect_tunnel():
     result = _spotify_finish_message(DEFAULT_REDIRECT_URI)
 
     assert result.returncode == 0, result.stderr
+    assert 'https://developer.spotify.com/dashboard/soloist' in result.stdout
+    assert 'umask 077' in result.stdout
+    assert 'setup-api-key' in result.stdout
+    assert 'systemctl --user start soloist.service' in result.stdout
     assert (
         'ssh -L 3000:127.0.0.1:80 pi@test-phoniebox.local'
         in result.stdout
@@ -145,3 +150,114 @@ def test_spotify_finish_message_uses_custom_redirect_without_tunnel():
     assert result.returncode == 0, result.stderr
     assert redirect_uri in result.stdout
     assert 'ssh -L' not in result.stdout
+
+
+def test_armv6_option_warns_and_disables_spotify_without_prompting():
+    harness = r'''
+source "$1"
+source "$2"
+
+get_architecture() {
+    printf '%s\n' armv6
+}
+clear_c() {
+    :
+}
+print_c() {
+    printf '%s\n' "$1"
+}
+log() {
+    :
+}
+
+SETUP_SPOTIFY=true
+_option_spotify
+printf 'SETUP_SPOTIFY=%s\n' "${SETUP_SPOTIFY}"
+'''
+    result = subprocess.run(
+        [
+            'bash',
+            '-c',
+            harness,
+            'test-armv6-option',
+            str(DEFAULTS),
+            str(OPTIONS),
+        ],
+        input='y\nunexpected-input\n',
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert 'Spotify is not yet supported on ARMv6' in result.stdout
+    assert 'SETUP_SPOTIFY=false' in result.stdout
+
+
+def test_preconfigured_armv6_setup_warns_and_continues():
+    harness = r'''
+INSTALLATION_PATH="$1"
+SYSTEMD_USR_PATH=/tmp/systemd
+source "$2"
+
+get_architecture() {
+    printf '%s\n' armv6
+}
+print_lc() {
+    printf '%s\n' "$1"
+}
+
+SETUP_SPOTIFY=true
+setup_spotify
+printf 'SETUP_SPOTIFY=%s\n' "${SETUP_SPOTIFY}"
+'''
+    result = subprocess.run(
+        ['bash', '-c', harness, 'test-armv6-setup', str(ROOT), str(SETUP)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert 'continuing without Spotify support' in result.stdout
+    assert 'SETUP_SPOTIFY=false' in result.stdout
+
+
+def test_spotify_dependency_selection_uses_only_trixie_runtime_packages():
+    harness = r'''
+INSTALLATION_PATH="$1"
+source "$2"
+
+get_args_from_file() {
+    :
+}
+get_architecture() {
+    printf '%s\n' amd64
+}
+
+SETUP_MPD=false
+SETUP_SPOTIFY=true
+ENABLE_SAMBA=false
+ENABLE_WEBAPP=false
+ENABLE_KIOSK_MODE=false
+ENABLE_AUTOHOTSPOT=false
+_collect_apt_packages
+printf '%s\n' "${APT_PACKAGES[@]}"
+'''
+    result = subprocess.run(
+        [
+            'bash',
+            '-c',
+            harness,
+            'test-runtime-dependencies',
+            str(ROOT),
+            str(PREPARE_DEPENDENCIES),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    packages = result.stdout.splitlines()
+    assert packages == ['git', 'ca-certificates', 'libatomic1', 'libpulse0']
+    assert not {'cargo', 'libpulse-dev', 'libssl-dev', 'pkg-config'} & set(
+        packages
+    )

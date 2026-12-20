@@ -1,0 +1,16 @@
+FROM debian:trixie-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates libatomic1 libpulse0 wget \
+    && rm -rf /var/lib/apt/lists/*
+
+ARG UID=1000
+RUN useradd -m -u "${UID}" -G audio spotify \
+    && install -d -m 700 -o spotify -g spotify /home/spotify/.local
+
+COPY installation/components/install_soloist.sh installation/components/soloist-checksums.sha256 /usr/local/lib/soloist/
+COPY docker/start_soloist.sh /usr/local/bin/start-soloist
+
+USER spotify
+ENTRYPOINT ["/usr/local/bin/start-soloist"]
+CMD ["--device-name", "Phoniebox", "--initial-volume", "15", "--cache-size", "1024"]

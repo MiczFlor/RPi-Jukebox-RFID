@@ -1,0 +1,42 @@
+name: Verify Spotify Soloist
+
+on:
+  push:
+    paths:
+      - '.github/workflows/verify_soloist.yml'
+      - 'docker/Dockerfile.soloist'
+      - 'docker/start_soloist.sh'
+      - 'installation/components/*soloist*'
+      - 'installation/routines/setup_spotify.sh'
+  pull_request:
+    paths:
+      - '.github/workflows/verify_soloist.yml'
+      - 'docker/Dockerfile.soloist'
+      - 'docker/start_soloist.sh'
+      - 'installation/components/*soloist*'
+      - 'installation/routines/setup_spotify.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/arm/v7, linux/arm64, linux/amd64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Verify the official archive and run the receiver CLI
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker buildx build --platform "$PLATFORM" --load -t soloist-test -f docker/Dockerfile.soloist .
+          docker volume create soloist-test-data
+          docker run --rm --platform "$PLATFORM" -v soloist-test-data:/home/spotify/.local soloist-test --version
+          docker run --rm --platform "$PLATFORM" -v soloist-test-data:/home/spotify/.local \
+            --network none soloist-test setup-api-key --help

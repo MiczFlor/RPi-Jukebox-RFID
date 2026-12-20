@@ -95,7 +95,7 @@ playermpd:
   stopped_next_action: next
 players:
   spotify:
-    # Requires Premium, a user-owned Spotify developer app, and librespot.
+    # Requires Premium, a user-owned Spotify developer app, and a personal Spotify Soloist API key.
     enabled: false
     client_id: ''
     # Must exactly match a redirect URI configured in the Spotify developer app.
