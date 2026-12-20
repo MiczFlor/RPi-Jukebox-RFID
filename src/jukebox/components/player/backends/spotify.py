@@ -20,7 +20,7 @@ SLEEP_AFTER_SECONDS = 600
 
 
 class SpotifyPlayer:
-    """Control a configured librespot Spotify Connect device."""
+    """Control a configured Spotify Soloist receiver through the Web API."""
 
     def __init__(self, service, poll_interval=1.0, clock=time.monotonic):
         self.service = service
@@ -49,7 +49,7 @@ class SpotifyPlayer:
             self._poll_status()
 
     def get_player_type_and_version(self):
-        return 'Spotify Web API with librespot'
+        return 'Spotify Web API with Spotify Soloist'
 
     def play(self, pos=None):
         if pos is not None:
@@ -263,7 +263,7 @@ class SpotifyPlayer:
         if matching is None:
             raise SpotifyError(
                 f"Spotify Connect device '{self.device_name}' is not available. "
-                'Start librespot and connect to it once from a Spotify app.',
+                'Start Spotify Soloist and connect to it once from a Spotify app.',
                 code='spotify_device_unavailable',
             )
         self._device_id = matching['id']

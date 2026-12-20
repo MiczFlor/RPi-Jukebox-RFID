@@ -6,8 +6,8 @@
 
 # Application
 docker/*
-!docker/Dockerfile.librespot
-!docker/Dockerfile.librespot-build
+!docker/Dockerfile.soloist
+!docker/start_soloist.sh
 docs
 shared
 .venv

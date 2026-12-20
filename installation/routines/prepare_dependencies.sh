@@ -33,7 +33,7 @@ _collect_apt_packages() {
     fi
 
     if [[ "$SETUP_SPOTIFY" == true && "$(get_architecture)" != "armv6" ]]; then
-        _add_apt_packages ca-certificates libpulse0 libssl3t64
+        _add_apt_packages ca-certificates libatomic1 libpulse0
     fi
 
     if [[ "$ENABLE_SAMBA" == true ]]; then

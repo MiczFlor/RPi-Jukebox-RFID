@@ -1,0 +1,21 @@
+[Unit]
+Description=Phoniebox Spotify Connect receiver (Spotify Soloist)
+Documentation=https://developer.spotify.com/personal/documentation/soloist
+After=network-online.target pipewire-pulse.service
+Wants=network-online.target
+Requires=pipewire-pulse.service
+ConditionPathExists=%h/.local/share/soloist/credentials/api_key
+
+[Service]
+Type=exec
+UMask=0077
+ExecStart=%h/.local/opt/spotify-soloist/soloist \
+    --device-name "%%SPOTIFY_DEVICE_NAME%%" \
+    --data-dir %h/.local/share/soloist \
+    --initial-volume 15 --cache-size 1024
+Restart=on-failure
+RestartPreventExitStatus=10
+RestartSec=5
+
+[Install]
+WantedBy=default.target

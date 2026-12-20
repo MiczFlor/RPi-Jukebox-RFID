@@ -7,24 +7,17 @@ content.
 
 ## How It Works
 
-Spotify support combines two separate integrations:
-
-1. [librespot](https://github.com/librespot-org/librespot) is the Spotify
-   Connect receiver. It downloads and renders audio through the same
-   PulseAudio-compatible output used by MPD.
-2. The official Spotify Web API supplies library metadata and controls
-   playback on the librespot receiver.
-
-The Web API does not provide the audio stream. Librespot does not provide the
-library and arbitrary-URI control API needed by the Web App, so both parts
-must be connected.
+Spotify Soloist advertises the box as a Spotify Connect receiver and plays
+audio through its default output. The Phoniebox Web App uses the Spotify Web
+API to browse the library and send playback commands to that receiver.
 
 ## Requirements
 
 - A Spotify Premium account.
 - A Spotify developer app owned by the person configuring Phoniebox.
-- The same Spotify account connected to the Web App and the librespot
-  receiver.
+- A [personal Soloist API key](https://developer.spotify.com/dashboard/soloist)
+  for the receiver. Generate it with the Premium account that will use the box.
+- The same Spotify account paired with Soloist and connected to the Web App.
 - A redirect URI that the browser can reach and that exactly matches the
   developer app configuration.
 
@@ -66,33 +59,44 @@ For a new installation, follow the regular
    that play simultaneously, pair and authorize each with its own Premium
    account. Spotify allows one playback session per account.
 
-The installer downloads the pinned, checksum-verified librespot build for
-ARMv7, ARM64, or AMD64, creates its user service, enables Spotify in
-`shared/settings/jukebox.yaml`, and makes `jukebox-daemon` depend on
-librespot. Spotify is not yet available on ARMv6 models; the installer warns
-and continues without enabling it.
+The installer downloads the ARMv7, ARM64 or x86-64 Linux build directly from
+Spotify, verifies its checksum and enables the `soloist` user service. On
+ARMv6 the installer skips Spotify and continues installing the other players.
 
-Source compilation is a recovery option rather than an automatic fallback.
-To opt in when no release binary is available, start the installer with
-`LIBRESPOT_ALLOW_SOURCE_BUILD=true`.
+### Migrate an existing Spotify installation
 
-For an existing future3 installation, rerun the installer and select Spotify
-support. This is preferred over only editing YAML because the librespot
-binary and systemd units must also be installed.
-
-Reboot after installation, or start the services explicitly:
+With the updated project files on the Pi, run the following from the project
+root as the user who runs Phoniebox. Use the exact `players.spotify.device_name`
+from `shared/settings/jukebox.yaml` in place of `Living Room`.
 
 ```bash
-systemctl --user daemon-reload
-systemctl --user restart librespot jukebox-daemon
+sudo apt-get install ca-certificates libatomic1 libpulse0 wget
+installation/components/setup_soloist_service.sh "Living Room"
 ```
 
-### Connect Librespot
+This updates the receiver service and disables the old Phoniebox
+`librespot.service`. It preserves the Web API login, library, and RFID
+assignments. The migration prompts for a personal key before switching
+receivers. If Soloist already has a key in its default data directory, the
+service reuses it and any paired session. Select the receiver in the official
+Spotify app to pair it for the first time.
 
-Open an official Spotify app with the same Premium account. In the Spotify
-Connect device picker, select the configured Phoniebox device and play or
-pause one item. This creates librespot's credential cache and makes the
-receiver available to the Web API.
+### Pair the receiver
+
+After a fresh install, sign in to the Pi as the installing user. Generate a
+[personal Soloist API key](https://developer.spotify.com/dashboard/soloist)
+and paste it at the hidden prompt:
+
+```bash
+(umask 077 && ~/.local/opt/spotify-soloist/soloist setup-api-key --data-dir ~/.local/share/soloist) &&
+  systemctl --user start soloist.service
+```
+
+`API key saved.` confirms that Soloist stored the key. Open the official
+Spotify app on the same local network, select the box by its configured name
+and play a track. Soloist saves the session for subsequent starts.
+To replace the key later, first run `systemctl --user stop soloist` to release
+the data directory, then repeat the commands above.
 
 ### Connect The Web API
 
@@ -115,12 +119,12 @@ port in all three places if port 3000 is already in use.
 ### Verify The Services
 
 ```bash
-systemctl --user status pipewire-pulse librespot jukebox-daemon
-journalctl --user -b -u librespot
+systemctl --user status pipewire-pulse soloist jukebox-daemon
+journalctl --user -b -u soloist
 journalctl --user -b -u jukebox-daemon
 ```
 
-The librespot log should show a successful Spotify session. The Web App
+The Soloist log should show a successful Spotify session. The Web App
 should report the account as connected and show the configured Spotify
 Connect device name.
 
@@ -146,108 +150,66 @@ players:
     library_file: ../../shared/settings/spotify_library.json
 ```
 
-The Docker librespot image advertises itself as `Phoniebox`, so
-`device_name` must keep that value unless the container command is customized.
-Restart the `jukebox` container after changing this file.
+The receiver must advertise the same `device_name` you set here. Restart the
+`jukebox` container after editing this file.
 
-The Docker image uses the same verified release archive as the physical
-installer. Forks that publish their own `librespot-builds` release can set
-`LIBRESPOT_SOURCE_REPOSITORY=OWNER/RPi-Jukebox-RFID` before running Compose;
-the upstream repository remains the fallback.
+### Linux receiver in Docker
 
-### Prepare Host Audio
-
-MPD and librespot use the same host audio server. Spotify does not require a
-second audio stack when MPD audio already works.
-
-On macOS, install and start PulseAudio before starting Compose:
+The optional `spotify` profile shares the Linux host network for Spotify
+Connect discovery and mounts the same PulseAudio-compatible socket as MPD.
+Run Compose as the desktop user who owns that socket. From the project root:
 
 ```bash
-brew install pulseaudio
-./docker/start_pulseaudio_mac.sh
+export COMPOSE_FILE=docker/docker-compose.yml:docker/docker-compose.linux.yml
+test -S "$XDG_RUNTIME_DIR/pulse/native"
+docker compose --profile spotify build spotify
+docker compose --profile spotify run --rm spotify setup-api-key
+docker compose --profile spotify up -d --build
 ```
 
-Run the helper after each host reboot. It is idempotent and loads the TCP
-module used by all three audio-aware containers.
+Enter your personal key at the hidden prompt. Select **Phoniebox** from the
+official Spotify app on the LAN and play a track. If you customize the
+container's `--device-name`, update `jukebox.yaml` to match.
 
-On Linux, the Compose override mounts the current user's PulseAudio-compatible
-socket. Run Compose as the logged-in desktop user, not with `sudo`, and verify
-the socket before starting:
+Soloist downloads from Spotify the first time the container runs. Its binary,
+key and paired session persist in the `spotify-soloist` volume. When migrating
+a running Docker stack, stop the old receiver with `docker compose stop spotify`
+before the commands above. To replace a key, stop the receiver before running
+`setup-api-key` again.
+
+### Docker Desktop receiver on macOS or Windows
+
+Run Soloist on the host so the official Spotify app on the LAN can discover
+it. Start the usual [Docker stack](../developers/docker.md) for your host
+with the Spotify profile omitted. If you previously ran the receiver container,
+stop it with `docker stop spotify`.
+
+Download the build for Apple Silicon macOS or x86-64 Windows from
+[Spotify's downloads page](https://developer.spotify.com/personal/documentation/soloist/reference/downloads-and-updates)
+and extract it. From that directory, run these commands on macOS:
 
 ```bash
-test -S "${XDG_RUNTIME_DIR}/pulse/native"
+(umask 077 && ./soloist setup-api-key) && ./soloist --device-name Phoniebox --initial-volume 15 --cache-size 1024
 ```
 
-On Windows, configure PulseAudio as described in the
-[Docker runbook](../developers/docker.md#windows). The base Compose file
-connects through `host.docker.internal`.
+On Windows, run these commands in PowerShell:
 
-### Start The Stack
-
-Use the command for the host operating system.
-
-macOS:
-
-```bash
-docker compose \
-  -f docker/docker-compose.yml \
-  -f docker/docker-compose.mac.yml \
-  --profile spotify up -d --build
+```powershell
+.\soloist.exe setup-api-key
+.\soloist.exe --device-name Phoniebox --initial-volume 15 --cache-size 1024
 ```
 
-Linux:
-
-```bash
-docker compose \
-  -f docker/docker-compose.yml \
-  -f docker/docker-compose.linux.yml \
-  --profile spotify up -d --build
-```
-
-Windows:
-
-```bash
-docker compose \
-  -f docker/docker-compose.yml \
-  --profile spotify up -d --build
-```
-
-Open <http://127.0.0.1:3000> after the containers are healthy.
-
-### Authorize The Librespot Container
-
-The first Docker start requires one interactive librespot authorization:
-
-1. Read the receiver log and open its `Browse to:` URL:
-
-   ```bash
-   docker logs spotify
-   ```
-
-2. Complete Spotify login. The browser eventually redirects to an unserved
-   `http://127.0.0.1/login?...` address. The failed page is expected. Copy the
-   complete URL from the address bar; it contains a short-lived credential
-   and should not be shared.
-3. Attach with a simple custom detach key, paste the complete redirect URL,
-   and press Enter:
-
-   ```bash
-   docker attach --detach-keys="ctrl-]" spotify
-   ```
-
-4. Press `Ctrl-]` to detach. Do not press `Ctrl-C`, which stops librespot.
-5. Confirm that the log contains `Authenticated as`, then select
-   **Phoniebox** once in an official Spotify app.
-
-The interactive step is not repeated while the `spotify-cache` volume is
-preserved.
+Leave the receiver running, select **Phoniebox** in the official Spotify app
+and play a track. The Web App can now control that receiver. A physical
+Soloist box on the same account also works for development if its name matches
+`jukebox.yaml`.
 
 ### Connect The Web API
 
 Open <http://127.0.0.1:3000>, select
 **Settings > Spotify > Connect**, and complete the second authorization.
 This authorization belongs to the Phoniebox Web API and is separate from the
-librespot receiver authorization.
+Soloist receiver pairing.
 
 If **Connect** remains disabled after editing YAML, restart the backend:
 
@@ -255,29 +217,12 @@ If **Connect** remains disabled after editing YAML, restart the backend:
 docker restart jukebox
 ```
 
-### Docker Persistence And Shutdown
+### Docker persistence and shutdown
 
-The two authorization states are persisted separately:
-
-- `spotify-cache` is a Docker volume containing librespot credentials.
-- `shared/settings/spotify_tokens.json` contains the Web API refresh token.
-- `shared/settings/spotify_library.json` contains curated entries and the
-  selected library mode.
-
-Normal container restarts, rebuilds, and `docker compose down` preserve these
-files. `docker compose down -v` deletes the librespot credential volume and
-requires receiver authorization again. Removing the JSON files from
-`shared/settings` resets the corresponding Web App state.
-
-Use the same Compose file selection used to start the stack when stopping it,
-for example on macOS:
-
-```bash
-docker compose \
-  -f docker/docker-compose.yml \
-  -f docker/docker-compose.mac.yml \
-  --profile spotify down
-```
+Use `docker compose down` with the same Compose files to stop the stack.
+On Linux, `down -v` also deletes the receiver volume, including its key and
+session. For all hosts, the Web App keeps its own authorization and curated
+library in `shared/settings/spotify_tokens.json` and `spotify_library.json`.
 
 ## Library And RFID Cards
 
@@ -319,7 +264,7 @@ players:
 - `enabled` registers the Spotify player and catalog backend.
 - `client_id` identifies the user-owned Spotify developer app.
 - `redirect_uri` must exactly match the developer app and browser origin.
-- `device_name` must exactly match the name advertised by librespot.
+- `device_name` must exactly match the name advertised by Soloist.
 - `token_file` stores the Web API refresh token with owner-only permissions.
 - `library_file` stores the account/curated mode and curated metadata.
 
@@ -332,19 +277,20 @@ Changing `client_id`, `redirect_uri`, or `device_name` requires a
 
 Verify all of the following:
 
-- librespot is running and authenticated;
+- Soloist is running and authenticated;
 - `players.spotify.device_name` exactly matches the advertised device;
-- librespot and the Web App are connected to the same Spotify account;
+- Soloist and the Web App are connected to the same Spotify account;
 - the device has been selected once in an official Spotify app.
 
-Physical Phoniebox:
+On the Pi, inspect the receiver journal. If the user journal is empty, use
+`sudo journalctl -b _SYSTEMD_USER_UNIT=soloist.service`.
 
 ```bash
-journalctl --user -b -u librespot
-systemctl --user restart librespot jukebox-daemon
+journalctl --user -b -u soloist
+systemctl --user restart soloist jukebox-daemon
 ```
 
-Docker:
+Docker on Linux:
 
 ```bash
 docker ps --filter name=spotify
@@ -371,15 +317,7 @@ Physical Phoniebox:
 ```bash
 systemctl --user status pipewire-pulse
 wpctl status
-journalctl --user -b -u librespot
-```
-
-Docker on macOS:
-
-```bash
-./docker/start_pulseaudio_mac.sh
-pactl list modules short | grep module-native-protocol-tcp
-docker logs spotify
+journalctl --user -b -u soloist
 ```
 
 Docker on Linux:
@@ -389,12 +327,30 @@ test -S "${XDG_RUNTIME_DIR}/pulse/native"
 docker logs spotify
 ```
 
-Librespot should report `Using PulseAudioSink`. Restart the audio service or
-container after correcting connectivity.
+On Docker Desktop check the default audio output on the host running Soloist.
 
-## Pinned Librespot Version
+## Updating Soloist
 
-The installer and Docker image currently pin the post-0.8.0 recovery changes
-from [librespot PR 1692](https://github.com/librespot-org/librespot/pull/1692).
-Released 0.8.0 can lose its Spotify session after an idle server disconnect,
-leaving a stale Connect device that fails on the next playback request.
+Soloist builds expire 90 days after their build date. An expired build exits
+with status 10. To update a Pi, get the project revision with checksums for
+the current Spotify build, then run:
+
+```bash
+installation/components/install_soloist.sh && systemctl --user restart soloist
+```
+
+For the Linux Compose profile, rebuild the installer image from the updated
+project and replace the binary in the existing volume:
+
+```bash
+docker compose --profile spotify build spotify
+docker compose --profile spotify run --rm --entrypoint /usr/local/lib/soloist/install_soloist.sh spotify &&
+  docker compose --profile spotify up -d --force-recreate spotify
+```
+
+The downloader checks each archive against `installation/components/soloist-checksums.sha256`
+before replacing the executable. If Spotify has rotated the archive and the
+checksum differs, the previous binary stays in place. Maintainers can refresh
+the three digests after verifying a new upstream build. See
+[Spotify's downloads and updates](https://developer.spotify.com/personal/documentation/soloist/reference/downloads-and-updates)
+for versions, platforms and expiry.
