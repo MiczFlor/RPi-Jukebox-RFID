@@ -1,12 +1,9 @@
-import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
 import jukebox.plugs as plugin
-
-sys.modules.setdefault('jukebox.publishing', MagicMock())
 
 
 def dummy_decorator(function):

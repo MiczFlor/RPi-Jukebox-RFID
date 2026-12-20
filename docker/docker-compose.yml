@@ -17,6 +17,27 @@ services:
       - ../shared/playlists:/root/.config/mpd/playlists
       - ./config/docker.mpd.conf:/root/.config/mpd/mpd.conf
 
+  spotify:
+    profiles:
+      - spotify
+    build:
+      args:
+        - UID=1000
+        - USER=spotify
+        - LIBRESPOT_SOURCE_REPOSITORY=${LIBRESPOT_SOURCE_REPOSITORY:-MiczFlor/RPi-Jukebox-RFID}
+        - LIBRESPOT_UPSTREAM_REPOSITORY=MiczFlor/RPi-Jukebox-RFID
+      context: ../
+      dockerfile: ./docker/Dockerfile.librespot
+    container_name: spotify
+    image: phoniebox/librespot
+    environment:
+      - PULSE_SERVER=tcp:host.docker.internal:4713
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+    volumes:
+      - spotify-cache:/cache
+
   jukebox:
     build:
       args:
@@ -32,9 +53,9 @@ services:
     environment:
       - PULSE_SERVER=tcp:host.docker.internal:4713
     ports:
-      - 5555:5555
-      - 5556:5556
-      - 5558:5558
+      - "127.0.0.1:5555:5555"
+      - "127.0.0.1:5556:5556"
+      - "127.0.0.1:5558:5558"
     restart: unless-stopped
     tty: true
     volumes:
@@ -56,8 +77,11 @@ services:
       - CHOKIDAR_USEPOLLING=true
       - API_PROXY_TARGET=http://jukebox:5556
     ports:
-      - 3000:3000
+      - "127.0.0.1:3000:3000"
     restart: unless-stopped
     volumes:
       - ../src/webapp:/home/node/webapp
       - /home/node/webapp/node_modules
+
+volumes:
+  spotify-cache:

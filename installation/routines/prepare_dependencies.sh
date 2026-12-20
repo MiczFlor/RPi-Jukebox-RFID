@@ -32,6 +32,10 @@ _collect_apt_packages() {
         _add_apt_packages mpd mpc
     fi
 
+    if [[ "$SETUP_SPOTIFY" == true && "$(get_architecture)" != "armv6" ]]; then
+        _add_apt_packages ca-certificates libpulse0 libssl3t64
+    fi
+
     if [[ "$ENABLE_SAMBA" == true ]]; then
         _add_apt_packages samba samba-common-bin
     fi
@@ -55,6 +59,9 @@ _collect_apt_packages() {
 }
 
 _run_prepare_dependencies() {
+    if [[ "$SETUP_SPOTIFY" == true && "$(is_debian_version_at_least 13)" != true ]]; then
+        exit_on_error "Spotify installation requires Raspberry Pi OS Lite Trixie (Debian 13). Use a fresh Trixie image."
+    fi
     _collect_apt_packages
 
     if [[ "$ENABLE_SAMBA" == true ]]; then
