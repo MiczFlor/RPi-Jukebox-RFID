@@ -7,8 +7,6 @@ import pytest
 
 import jukebox.plugs as plugin
 
-sys.modules.setdefault('jukebox.publishing', MagicMock())
-
 
 def dummy_decorator(function):
     return function
