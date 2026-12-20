@@ -546,12 +546,14 @@ class ApiHandlerTest(tornado.testing.AsyncHTTPTestCase):
 
     @tornado.testing.gen_test
     async def test_blocking_rpc_does_not_block_health(self):
-        started = threading.Event()
+        loop = asyncio.get_running_loop()
+        started = asyncio.Event()
         release = threading.Event()
 
         def blocking_processor(request):
-            started.set()
-            release.wait(1)
+            loop.call_soon_threadsafe(started.set)
+            if not release.wait(tornado.testing.get_async_test_timeout()):
+                raise TimeoutError('Health check did not complete while the RPC was blocked')
             return {'result': 'done', 'id': request.get('id')}
 
         self._app.settings['rpc_processor'] = blocking_processor
@@ -562,12 +564,13 @@ class ApiHandlerTest(tornado.testing.AsyncHTTPTestCase):
             body=json.dumps({'id': 'request'}),
         )
         rpc_future = self.http_client.fetch(request)
-        await tornado.gen.sleep(0.01)
-        assert started.is_set()
+        try:
+            await started.wait()
+            health = await self.http_client.fetch(self.get_url('/api/v1/health'))
+            assert health.code == 200
+            assert not rpc_future.done()
+        finally:
+            release.set()
 
-        health = await self.http_client.fetch(self.get_url('/api/v1/health'))
-        assert health.code == 200
-
-        release.set()
         rpc = await rpc_future
         assert json.loads(rpc.body)['result'] == 'done'
