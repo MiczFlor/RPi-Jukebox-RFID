@@ -25,8 +25,7 @@ RUN apt-get update && apt-get install -qq -y \
     --allow-downgrades --allow-remove-essential --allow-change-held-packages \
     at wget gcc \
     mpc mpg123 git ffmpeg spi-tools netcat alsa-tools \
-    python3 python3-venv python3-dev python3-mutagen \
-    python3-zmq libzmq5
+    python3 python3-venv python3-dev python3-mutagen
 #samba samba-common-bin
 #raspberrypi-kernel-headers
 #resolvconf
@@ -42,7 +41,7 @@ COPY --chown=${USER}:${USER} . ${INSTALLATION_PATH}/
 RUN pip install --no-cache-dir --upgrade setuptools wheel \
     && pip install --no-cache-dir -r ${INSTALLATION_PATH}/requirements.txt
 
-EXPOSE 5555 5556 5558
+EXPOSE 5556
 
 WORKDIR ${INSTALLATION_PATH}/src/jukebox
 

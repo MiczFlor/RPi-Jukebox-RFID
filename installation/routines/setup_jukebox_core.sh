@@ -14,9 +14,9 @@ _jukebox_core_install_python_requirements() {
   fi
   source "$VIRTUAL_ENV/bin/activate"
 
-  # Older installations put a draft-enabled PyZMQ inside the venv. Inspect
-  # package metadata instead of importing zmq so a broken native extension can
-  # still be removed and Debian's python3-zmq package takes precedence.
+  # The Jukebox no longer uses PyZMQ. Older installations put a draft-enabled
+  # PyZMQ inside the venv: remove it. Inspect package metadata instead of
+  # importing zmq so a broken native extension can still be removed.
   local pyzmq_path
   pyzmq_path=$(python -c \
     'from importlib.metadata import distribution; print(distribution("pyzmq").locate_file(""))' \
@@ -32,14 +32,6 @@ _jukebox_core_install_python_requirements() {
   pip uninstall -y -r "${INSTALLATION_PATH}"/requirements-excluded.txt
 
   pip install --no-cache-dir -r "${INSTALLATION_PATH}/requirements.txt"
-}
-
-_jukebox_core_check_zmq() {
-    log "  Verify standard ZMQ TCP and inproc transports"
-    if ! python "${INSTALLATION_PATH}/ci/installation/zmq_smoke.py"; then
-        exit_on_error "ERROR: Standard ZMQ transport smoke test failed!"
-    fi
-    log "  CHECK"
 }
 
 _jukebox_core_install_settings() {
@@ -68,12 +60,10 @@ _jukebox_core_check() {
     verify_dirs_exists "${VIRTUAL_ENV}"
 
     local pip_modules=$(get_args_from_file "${INSTALLATION_PATH}/requirements.txt")
-    verify_pip_modules pyzmq $pip_modules
+    verify_pip_modules $pip_modules
 
     local pip_modules_excluded=$(get_args_from_file "${INSTALLATION_PATH}/requirements-excluded.txt")
     verify_pip_modules_not $pip_modules_excluded
-
-    _jukebox_core_check_zmq
 
     verify_files_chown "${CURRENT_USER}" "${CURRENT_USER_GROUP}" "${SETTINGS_PATH}/jukebox.yaml"
     verify_files_chown "${CURRENT_USER}" "${CURRENT_USER_GROUP}" "${SETTINGS_PATH}/logger.yaml"

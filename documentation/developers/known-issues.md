@@ -1,17 +1,20 @@
 # Known Issues
 
-## Legacy custom libzmq installation
+## Legacy ZeroMQ installation
 
-Current releases use the Raspberry Pi OS or Debian `libzmq5` and
-`python3-zmq` packages. The installer deliberately does not delete files
-under `/usr/local`.
+The Jukebox no longer uses ZeroMQ. Native clients use the HTTP RPC endpoint
+(`/api/v1/rpc`) and the WebSocket event API (`/api/v1/events`) instead of the
+former TCP ports `5555` and `5558`. The installer removes PyZMQ from the
+Jukebox virtual environment, but deliberately does not uninstall system
+packages and does not delete files under `/usr/local`.
 
-An installation upgraded from an older release may still have the project's
-custom libzmq archive under `/usr/local`. First check which library is loaded:
+An installation upgraded from an older release may still have the `libzmq5`
+and `python3-zmq` packages or the project's custom libzmq archive under
+`/usr/local`. Both are unused unless other software on the system needs them.
+First check which library is installed:
 
 ```bash
 ldconfig -p | grep libzmq
-python3 -c 'import zmq; print(zmq.__file__, zmq.zmq_version())'
 ```
 
 Only if the old archive is known to have been installed by Phoniebox, its

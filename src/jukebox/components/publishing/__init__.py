@@ -16,7 +16,7 @@ import jukebox.publishing as pub
 logger = logging.getLogger('jb.pub')
 cfg = jukebox.cfghandler.get_handler('jukebox')
 
-# Create the one global proxy server instance that handles client connections and Last-Value-Caching
+# Create the one global server instance that handles subscriptions and Last-Value-Caching
 _PUBLISH_SERVER_THREAD: pub.server.PublishServer
 
 
@@ -31,8 +31,10 @@ def republish(topic=None):
 @plugin.initialize
 def initialize():
     global _PUBLISH_SERVER_THREAD
-    tcp_port = cfg.setndefault('publishing', 'tcp_port', value=5558)
-    _PUBLISH_SERVER_THREAD = pub.server.PublishServer(tcp_port=tcp_port)
+    if cfg.getn('publishing', 'tcp_port') is not None:
+        logger.warning("Setting 'publishing.tcp_port' is obsolete and ignored: "
+                       "external clients subscribe through the WebSocket API at /api/v1/events")
+    _PUBLISH_SERVER_THREAD = pub.server.PublishServer()
     _PUBLISH_SERVER_THREAD.start()
     pub.get_publisher().send('core.welcome', 'Welcome! Let the sound begin')
     pub.get_publisher().send('core.version', jukebox.version())

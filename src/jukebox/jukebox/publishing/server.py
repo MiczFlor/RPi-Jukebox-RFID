@@ -1,30 +1,33 @@
 """
 ## Publishing Server
 
-The common publishing server for the entire Jukebox using ZeroMQ
+The common publishing server for the entire Jukebox: an in-process message bus with last-value caching
 
 ### Structure
 
     +-----------------------+
     |  functional interface |   Publisher
-    |                       |     - functional interface for single Thread
-    |        PUB            |     - sends data to publisher (and thus across threads)
+    |                       |     - functional interface for publishing threads
+    |        send()         |     - queues messages for the PublishServer (never blocks)
     +-----------------------+
               | (1)
               v
     +-----------------------+
-    |        SUB (bind)     |   PublishServer
+    |        inbox          |   PublishServer
     |                       |     - Last Value (LV) Cache
-    |        XPUB (bind)    |     - Subscriber notification and LV resend
+    |     subscriptions     |     - Subscriber notification and LV resend
     +-----------------------+     - independent thread
               | (2)
               v
+    +-----------------------+
+    |   Subscriber / API    |   Subscribers
+    +-----------------------+     - e.g. the WebSocket event API or the MQTT bridge
 
-#### Connection (1): Internal connection
+#### Connection (1): Publisher to PublishServer
 
-Internal connection only - do not use (no, not even inside this App for you own plugins - always bind to the PublishServer)
+Messages are queued for the PublishServer thread. Publishers never block and never execute subscriber code.
 
-    Protocol: Multi-part message
+    Message parts:
 
     Part 1: Topic (in topic tree format)
         E.g. player.status.elapsed
@@ -34,52 +37,37 @@ Internal connection only - do not use (no, not even inside this App for you own 
 
     Part 3: Command
         Usually empty, i.e. ``b''``. If not empty the message is treated as command for the PublishServer
-        and the message is not forwarded to the outside. This third part of the message is never forwarded
+        and the message is not forwarded to subscribers. This third part of the message is never forwarded
 
-#### Connection (2): External connection
+#### Connection (2): PublishServer to Subscribers
 
-Upon connection of a new subscriber, the entire current state is resend from cache to ALL subscribers!
+Upon a new subscription, the current state for the subscribed topic tree is resent from cache to ALL subscribers!
 Subscribers must subscribe to topics. Topics are treated as topic trees! Subscribing to a root tree will
-also get you all the branch topics. To get everything, subscribe to ``b''``
+also get you all the branch topics. To get everything, subscribe to ``''``
 
-    Protocol: Multi-part message
+    Message parts delivered to subscribers:
 
-    Part 1: Topic (in topic tree format)
+    Part 1: Topic (in topic tree format, as bytes)
         E.g. player.status.elapsed
 
-    Part 2: Payload or Message in json serialization
+    Part 2: Payload or Message in json serialization (as bytes)
         If empty (i.e. b''), it means the subscriber must delete this key locally (not valid anymore)
 
-### Why? Why?
-
-Check out the [ZeroMQ Documentation](https://zguide.zeromq.org/docs/chapter5)
-for why you need a proxy in a good design.
-
-For use case, we made a few simplifications
+Processes outside the Jukebox subscribe through the WebSocket event API (``/api/v1/events``).
 
 ### Design Rationales
 
-* "If you need [millions of messages per second](https://zguide.zeromq.org/docs/chapter5/#Pros-and-Cons-of-Pub-Sub)
-  sent to thousands of points,
-  you'll appreciate pub-sub a lot more than if you need a few messages a second sent to a handful of recipients."
-* "lower-volume network with a few dozen subscribers and a limited number of topics, we can use TCP and then
-  the [XSUB and XPUB](https://zguide.zeromq.org/docs/chapter5/#Last-Value-Caching)"
-* "Let's imagine [our feed has an average of 100,000 100-byte messages a
-  second](https://zguide.zeromq.org/docs/chapter5/#High-Speed-Subscribers-Black-Box-Pattern) [...].
-  While 100K messages a second is easy for a ZeroMQ application, ..."
+**We have:**
 
-**But we have:**
-
-* few dozen subscribers             --> Check!
+* few subscribers                   --> Check!
 * limited number of topics          --> Check!
 * max ~10 messages per second       --> Check!
 * small common state information    --> Check!
 * only the server updates the state --> Check!
 
-This means, we can use less complex patters than used for these high-speed, high code count, high data rate networks :-)
+This means, we can use simple patterns:
 
-* XPUB / XSUB to detect new subscriber
-* Cache the entire state in the publisher
+* Cache the entire state in the PublishServer
 * Re-send the entire state on-demand (and then even to every subscriber)
 * Using the same channel: sends state to every subscriber
 
@@ -89,12 +77,12 @@ This means, we can use less complex patters than used for these high-speed, high
 * Server crash etc: No special handling necessary, we are simple
   and don't need recovery in this case. Server will publish initial state
   after re-start
-* Subscriber too slow: Subscribers problem (TODO: Do we need to do anything about it?)
+* Subscriber too slow: Its bounded queue drops new messages, the publishers are never blocked
 
 **Start-up sequence:**
 
 * Publisher plugin is first plugin to be loaded
-* Due to Publisher - PublisherServer structure no further sequencing required
+* Messages published before the PublishServer starts are queued and processed once it runs
 
 ### Plugin interactions and usage
 
@@ -106,157 +94,181 @@ RPC can trigger through function call in components/publishing plugin that
 Plugins publishing state information should publish initial state at @plugin.finalize
 
 > [!IMPORTANT]
-> Do not direclty instantiate the Publisher in your plugin module. Only one Publisher is
-> required per thread. But the publisher instance **must** be thread-local!
+> Do not directly instantiate the Publisher in your plugin module.
 > Always go through :func:`publishing.get_publisher()`.
 
-**Sockets**
-
-Two endpoints are opened:
-
-1. TCP (on a configurable port)
-2. Inproc: On ``inproc://PublisherToProxy`` all topics are published app-internally. This can be used for plugin modules
-   that want to know about the current state on event based updates.
-
-**Further ZeroMQ References:**
-
-* [Working with Messages](https://zguide.zeromq.org/docs/chapter2/#Working-with-Messages)
-* [Multiple Threads](https://zguide.zeromq.org/docs/chapter2/#Multithreading-with-ZeroMQ)
+Plugin modules that want to know about the current state on event based updates create a
+:class:`jukebox.publishing.subscriber.Subscriber` or register a callback with :func:`subscribe`.
 """
 
 # Developer's notes:
 #
-# For an explanation why you only need a single bind() for all future connect() requests,
-# see the following two links:
-# [https://zeromq.org/socket-api/#bind-vs-connect]
-# [https://stackoverflow.com/questions/50753588/zeromq-with-norm-address-already-in-use-error-was-thrown-on-2nd-bind-why]
+# Every change of the cache and of the subscription list happens in the PublishServer thread. This keeps the
+# order of cached state and updates consistent for every subscriber without additional locking.
 #
-# How to integrate MQTT:
-#   Create a transport bridge similar to [https://zguide.zeromq.org/docs/chapter2/#Transport-Bridging]
-#   which connects to the XPUB of the PublishServer
+# Nothing on the send path of the Publisher may emit log messages: logging can be streamed via the Publisher
+# (see misc.loggingext.PubStreamHandler), and a log message inside send would cause an endless recursion.
 #
 # Options for later (if needed)
-#   - Sequence number for clients to know they missed nothing (but we know that anyway because of 0MQ connection...)
-#     Maybe for the suicidal snail pattern ?
+#   - Sequence number for clients to know they missed nothing
 #   - Time to live (for auto-expiring topics)
 
 import threading
 import json
 import logging
-import time
-
-import zmq
-from zmq.eventloop.ioloop import IOLoop
-from zmq.eventloop.zmqstream import ZMQStream
-from typing import (Optional)
+import queue
+from typing import (Callable, Iterable, List, Optional)
 
 logger = logging.getLogger('jb.pub.server')
 
-# If tornado does not find a root logger or a logger 'tornado' WITH handler when calling IOLoop.start()
-# it will just call logging.basicConfig and overwrite the current configuration!
-# anaconda3/envs/rpi/lib/python3.7/site-packages/tornado/ioloop.py: _setup_logging
-# So we must ensure that a logger for tornado is defined in logger.yaml -> Done!
+# Maximum number of messages waiting for the PublishServer. Further messages are dropped (as a ZeroMQ PUB socket did
+# when reaching its high water mark) so a stalled server cannot exhaust the memory
+INBOX_SIZE = 10000
+
+_CMD_SUBSCRIBE = b'subscribe'
+_CMD_UNSUBSCRIBE = b'unsubscribe'
+_CMD_RESEND = b'resend'
+_CMD_CLOSE = b'close_server'
+
+_inbox: queue.Queue = queue.Queue(maxsize=INBOX_SIZE)
+_accepting = True
+
+
+def _enqueue(item):
+    """Queue an item for the PublishServer thread without blocking and without logging"""
+    if not _accepting:
+        return
+    try:
+        _inbox.put_nowait(item)
+    except queue.Full:
+        pass
+
+
+class Subscription:
+    """
+    A subscription to topic trees of the PublishServer
+
+    Received messages are handed to the callback in the PublishServer thread as a two-element list
+    ``[topic: bytes, payload: bytes]``. The callback must return quickly and must not block.
+    """
+    def __init__(self, callback: Callable[[List[bytes]], None], topics: Optional[Iterable[str]] = None):
+        self.callback = callback
+        if topics is None:
+            topics = ['']
+        elif isinstance(topics, str):
+            topics = [topics]
+        self.topics = tuple(t.encode('utf-8') for t in topics)
+
+    def matches(self, topic: bytes) -> bool:
+        return any(topic.startswith(prefix) for prefix in self.topics)
+
+    def close(self):
+        """End this subscription"""
+        unsubscribe(self)
+
+
+def subscribe(callback: Callable[[List[bytes]], None], topics: Optional[Iterable[str]] = None) -> Subscription:
+    """Subscribe to topic trees
+
+    :param callback: Called in the PublishServer thread with ``[topic, payload]`` (both bytes) for every message
+        of a subscribed topic tree. An empty payload revokes the topic.
+    :param topics: Topic tree(s) to subscribe to. None subscribes to everything.
+    :return: The subscription. Call :meth:`Subscription.close` to end it
+    """
+    subscription = Subscription(callback, topics)
+    _enqueue((b'', subscription, _CMD_SUBSCRIBE))
+    return subscription
+
+
+def unsubscribe(subscription: Subscription):
+    """End a subscription created by :func:`subscribe`"""
+    _enqueue((b'', subscription, _CMD_UNSUBSCRIBE))
 
 
 class LastValueCache:
-    def __init__(self, frontend, backend):
+    def __init__(self):
         self.cache = {}
-        self.frontend = frontend
-        self.backend = backend
 
-    def update(self, topic, payload):
+    def update(self, topic: bytes, payload: bytes):
         if payload == b'':
             self.cache.pop(topic, None)
         else:
             self.cache[topic] = payload
 
-    def send(self, topic):
-        # Send out all topic(s) belonging to topic tree
-        for t in self.cache.keys():
-            if t.startswith(topic):
-                # print(f"Sending cached topic {t}: {self.cache[t]}")
-                self.backend.send_multipart([t, self.cache[t]])
+    def items(self, topic: bytes):
+        """Return all cached topic(s) belonging to topic tree"""
+        return [(t, p) for t, p in self.cache.items() if t.startswith(topic)]
 
 
 class PublishServer(threading.Thread):
     """
-    The publish proxy server that collects and caches messages from all internal publishers and
-    forwards them to the outside world
+    The publish server that collects and caches messages from all publishers and
+    forwards them to the subscribers
 
-    Handles new subscriptions by sending out the entire cached state to **all** subscribers
-
-    The code is structures using a [Reactor Pattern](https://zguide.zeromq.org/docs/chapter5/#Using-a-Reactor)
+    Handles new subscriptions by sending out the cached state of the subscribed topics to **all** subscribers
     """
-    def __init__(self, tcp_port):
+    def __init__(self):
+        global _accepting
         super().__init__(name='PubServer')
         self.daemon = True
-        self.ctx = zmq.Context.instance()
-        self.frontend = self.ctx.socket(zmq.SUB)
-        self.frontend.bind("inproc://PublisherToProxyInternal")
-        self.frontend.setsockopt(zmq.SUBSCRIBE, b'')
-        self.backend = self.ctx.socket(zmq.XPUB)
-        # Make sure to get notified about duplicate subscriptions
-        self.backend.setsockopt(zmq.XPUB_VERBOSE, 1)
-
-        self.backend.bind("inproc://PublisherToProxy")
-        if tcp_port:
-            self.backend.bind(f"tcp://*:{tcp_port}")
-
-        if not tcp_port:
-            logger.warning("TCP publishing is disabled; only inproc publishing is available")
-
-        # This gives a a deprecation warning if used without tornado installed
-        # pip install tornado solves the issue
-        self.loop = IOLoop.instance()
-        # Using tornado event loop directly also works
-        # self.loop = tornado.ioloop.IOLoop.instance()
-        self.cache = LastValueCache(self.frontend, self.backend)
-        # Wrap sockets in ZMQStreams for IOLoop handlers
-        self.frontend = ZMQStream(self.frontend)
-        self.backend = ZMQStream(self.backend)
-        # Register our handlers with reactor
-        self.frontend.on_recv(self.handle_message)
-        self.backend.on_recv(self.handle_subscription)
-        # Ready to go
-        logger.debug(f"PublishServer initialized (Pyzmq version: {zmq.pyzmq_version()}; "
-                     f"ZMQ version: {zmq.zmq_version()})")
+        self.cache = LastValueCache()
+        self.subscriptions = []
+        _accepting = True
+        logger.debug("PublishServer initialized")
 
     def run(self):
         """Thread's activity"""
-        self.loop.start()
-
-    def handle_message(self, msg):
-        """Handle incoming messages"""
-        # logger.debug("Proxy: Receive message")
-        [topic, message, cmd] = msg
-        if cmd == b'':
-            self.cache.update(topic, message)
-            self.backend.send_multipart([topic, message])
-        else:
-            # It's a command: decode and execute
-            if cmd == b'resend':
-                self.cache.send(topic)
-            elif cmd == b'close_server':
+        while True:
+            topic, message, cmd = _inbox.get()
+            if cmd == _CMD_CLOSE:
                 logger.info("Closing down publish server")
                 # We don't send a going-down message here. That is up to the caller before issuing the cmd!
-                self.loop.stop()
-                return
-            else:
-                logger.warning(f"Ignoring unknown server command: {cmd}")
+                break
+            try:
+                self.handle_message(topic, message, cmd)
+            except Exception as error:
+                # Must never stop the server thread. Logged at debug level only:
+                # this message must not be published again by the logging publisher handler
+                logger.debug(f"Ignoring failure while handling message: {error}")
 
-    def handle_subscription(self, msg):
-        """Handle new subscribers"""
-        # msg is a 1-element list as a result of recv_multipart
-        event = msg[0]
-        # Event is
-        # - one byte (0 = unsub / 1 = sub)
-        # - followed by topic
-        if event[0] == 1:
-            topic = event[1:]
-            logger.info(f"New subscription for topic {topic}")
-            self.cache.send(topic)
+    def handle_message(self, topic, message, cmd):
+        """Handle incoming messages"""
+        if cmd == b'':
+            self.cache.update(topic, message)
+            self._send(topic, message)
+        elif cmd == _CMD_SUBSCRIBE:
+            self.handle_subscription(message)
+        elif cmd == _CMD_UNSUBSCRIBE:
+            if message in self.subscriptions:
+                self.subscriptions.remove(message)
+        elif cmd == _CMD_RESEND:
+            self._resend(topic)
         else:
-            logger.info("Un-subscription received")
+            logger.warning(f"Ignoring unknown server command: {cmd}")
+
+    def handle_subscription(self, subscription: Subscription):
+        """Handle new subscribers"""
+        if subscription not in self.subscriptions:
+            self.subscriptions.append(subscription)
+        for topic in subscription.topics:
+            logger.info(f"New subscription for topic {topic}")
+            self._resend(topic)
+
+    def _resend(self, topic: bytes):
+        # Send out all topic(s) belonging to topic tree
+        for cached_topic, payload in self.cache.items(topic):
+            self._send(cached_topic, payload)
+
+    def _send(self, topic: bytes, payload: bytes):
+        for subscription in tuple(self.subscriptions):
+            if not subscription.matches(topic):
+                continue
+            try:
+                subscription.callback([topic, payload])
+            except Exception as error:
+                # Drop the broken subscriber before logging, so the published log message cannot fail again
+                self.subscriptions.remove(subscription)
+                logger.error(f"Removed subscriber after failed delivery: {error.__class__.__name__}: {error}")
 
 
 class Publisher:
@@ -264,51 +276,40 @@ class Publisher:
     The publisher that provides the functional interface to the application
 
     > [!NOTE]
-    > * An instance must not be shared across threads!
-    > * One instance per thread is enough
+    > * Always obtain the instance with :func:`publishing.get_publisher()`
 
     """
     def __init__(self, check_thread_owner=True):
         """
         :param check_thread_owner: Check if send() is always called from the correct thread. This is debug feature
-        and is intended to expose the situation before it leads to real trouble. Leave it on!
+        to keep the one-instance-per-thread usage of :func:`publishing.get_publisher()`. Leave it on!
         """
         # Do not emit ANY logging messages in this constructor!
         # There is an option to stream logging messages via Publisher and if the Publisher
         # creates a message during initialization we have an endless recursion!
 
-        thread = threading.currentThread()
-        # logger.debug(f"Creating new publisher in thread {thread}")
+        thread = threading.current_thread()
         self._creating_thread = None if check_thread_owner is None else thread
-
-        self.ctx = zmq.Context.instance()
-        self.sender = self.ctx.socket(zmq.PUB)
-        self.sender.connect("inproc://PublisherToProxyInternal")
-        # There is a little sleep necessary here for everything to get up running
-        # Else you may loose the first message(s)
-        time.sleep(0.05)
         self._recursion = 0
 
     def _send(self, topic: bytes, message: bytes, cmd: bytes):
-        if self._creating_thread is not None and self._creating_thread != threading.currentThread():
+        if self._creating_thread is not None and self._creating_thread != threading.current_thread():
             # Detect the recursion which creating a log message inside send creates and suppress it
             # We want the error message to appear also on the publisher stream, so we keep it and make do with the
             # recursion detection
             if self._recursion == 0:
                 self._recursion += 1
-                logger.error(f"Publish command from different thread '{threading.currentThread().name}' "
+                logger.error(f"Publish command from different thread '{threading.current_thread().name}' "
                              f"than publisher was created from '{self._creating_thread.name}'!")
             self._recursion = 0
-        self.sender.send_multipart([topic, message, cmd])
+        _enqueue((topic, message, cmd))
 
     def send(self, topic: str, payload):
         """Send out a message for topic"""
-        # logger.debug(f"Send topic '{topic}'")
         self._send(topic.encode('utf-8'), json.dumps(payload).encode('utf-8'), b'')
 
     def revoke(self, topic: str):
         """Revoke a single topic element (not a topic tree!)"""
-        # logger.debug(f"Revoke topic '{topic}'")
         self._send(topic.encode('utf-8'), b'', b'')
 
     # ----------------------------------------------------------------
@@ -322,9 +323,17 @@ class Publisher:
         logger.debug("Sending command 'resend' to PublishServer")
         if topic is None:
             topic = ''
-        self._send(topic.encode('utf-8'), b'', 'resend'.encode('utf-8'))
+        self._send(topic.encode('utf-8'), b'', _CMD_RESEND)
 
     def close_server(self):
-        """Instructs the PublishServer to close itself down"""
+        """Instructs the PublishServer to close itself down
+
+        Messages published afterwards are discarded until a new PublishServer is created"""
+        global _accepting
         logger.debug("Sending command 'close' to PublishServer")
-        self._send(b'', b'', 'close_server'.encode('utf-8'))
+        _accepting = False
+        try:
+            # Wait for room in a full inbox: the close command must not be dropped
+            _inbox.put((b'', b'', _CMD_CLOSE), timeout=1)
+        except queue.Full:
+            logger.error("Could not send command 'close' to PublishServer: inbox is full")

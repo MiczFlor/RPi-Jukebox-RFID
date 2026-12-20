@@ -158,7 +158,7 @@ def test_plugin_execution_remains_serialized_across_transports(monkeypatch):
     monkeypatch.setattr(processor.plugs, '_call', slow_call)
     requests = [
         {'package': 'player', 'plugin': 'ctrl', 'id': transport}
-        for transport in ('http', 'zmq')
+        for transport in ('http', 'internal')
     ]
 
     with ThreadPoolExecutor(max_workers=2) as executor:

@@ -12,10 +12,9 @@ import tornado.ioloop
 import tornado.escape
 import tornado.web
 import tornado.websocket
-import zmq
-from zmq.eventloop.zmqstream import ZMQStream
 
 import jukebox.cfghandler
+import jukebox.publishing.server as publishing
 from jukebox.library import (
     LibraryError,
     MAX_UPLOAD_SIZE,
@@ -29,7 +28,6 @@ cfg = jukebox.cfghandler.get_handler('jukebox')
 MAX_MESSAGE_SIZE = 1024 * 1024
 PING_INTERVAL_SECONDS = 30
 PING_TIMEOUT_SECONDS = 30
-PUBLISH_ENDPOINT = 'inproc://PublisherToProxy'
 
 
 class EventBroker:
@@ -706,18 +704,16 @@ def make_application(
 class ApiServer(threading.Thread):
     """Run the browser API on an isolated Tornado I/O loop."""
 
-    def __init__(self, bind_address=None, port=None, context=None):
+    def __init__(self, bind_address=None, port=None):
         super().__init__(name='ApiServer', daemon=True)
         self.bind_address = bind_address or cfg.getn('api', 'bind_address', default='127.0.0.1')
         self.port = port if port is not None else cfg.getn('api', 'port', default=5556)
-        self.context = context or zmq.Context.instance()
         self.broker = EventBroker()
         self._ready = threading.Event()
         self._startup_error = None
         self._io_loop = None
         self._http_server = None
-        self._subscriber = None
-        self._subscriber_stream = None
+        self._subscription = None
         self._executor = None
         self._library_executor = None
         self._stopping = False
@@ -746,12 +742,7 @@ class ApiServer(threading.Thread):
             )
             self._http_server.listen(self.port, address=self.bind_address)
 
-            self._subscriber = self.context.socket(zmq.SUB)
-            self._subscriber.setsockopt(zmq.SUBSCRIBE, b'')
-            self._subscriber.setsockopt(zmq.LINGER, 0)
-            self._subscriber.connect(PUBLISH_ENDPOINT)
-            self._subscriber_stream = ZMQStream(self._subscriber, self._io_loop)
-            self._subscriber_stream.on_recv(self.broker.publish)
+            self._subscription = publishing.subscribe(self._deliver_event)
 
             logger.info(f"API server listening on {self.bind_address}:{self.port}")
             self._ready.set()
@@ -763,6 +754,14 @@ class ApiServer(threading.Thread):
         finally:
             self._close_resources()
             self._io_loop.close(all_fds=False)
+
+    def _deliver_event(self, message):
+        # Called in the PublishServer thread: hand the message over to this server's I/O loop
+        try:
+            self._io_loop.add_callback(self.broker.publish, message)
+        except RuntimeError:
+            # The I/O loop has been closed while shutting down
+            pass
 
     def terminate(self, timeout=5):
         logger.info("Closing API server")
@@ -786,12 +785,9 @@ class ApiServer(threading.Thread):
         self._io_loop.stop()
 
     def _close_resources(self):
-        if self._subscriber_stream is not None:
-            self._subscriber_stream.close(linger=0)
-            self._subscriber_stream = None
-        elif self._subscriber is not None:
-            self._subscriber.close(linger=0)
-        self._subscriber = None
+        if self._subscription is not None:
+            self._subscription.close()
+            self._subscription = None
 
         if self._http_server is not None:
             self._http_server.stop()

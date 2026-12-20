@@ -28,20 +28,34 @@
 
     pbc -> PhonieBox Command line interface
 
-    depends on libczmq:
-    apt-get install libczmq-dev
+    Sends an RPC request to the HTTP RPC endpoint of the Jukebox API
+    (POST /api/v1/rpc) and prints the response.
+
+    No dependencies besides the C standard and POSIX socket libraries.
 
     how to compile:
-    gcc pbc.c -o pbc -lzmq -Wall
+    gcc pbc.c -o pbc -Wall
 
 */
 
+#include <ctype.h>
 #include <getopt.h>
-#include <czmq.h>
+#include <netdb.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/types.h>
+#include <unistd.h>
 
 #define MAX_STRLEN 256
 #define MAX_REQEST_STRLEN  (MAX_STRLEN * 16)
+#define MAX_HTTP_STRLEN  (MAX_REQEST_STRLEN * 2)
 #define MAX_PARAMS 16
+#define DEFAULT_ADDRESS "http://localhost:5556/api/v1/rpc"
+#define TIMEOUT_SECONDS 10
 int g_verbose = 0;
 
 typedef struct
@@ -54,53 +68,172 @@ typedef struct
     char address [MAX_STRLEN];
 } t_request;
 
-
-int send_zmq_request_and_wait_response(char * request, int request_len, char * response, int max_response_len, char * address)
+typedef struct
 {
-    int zmq_ret,ret = -1;
-    void *context = zmq_ctx_new ();
-    void *requester = zmq_socket (context, ZMQ_REQ);
-    int linger = 200;
+    char host [MAX_STRLEN];
+    char port [MAX_STRLEN];
+    char path [MAX_STRLEN];
+} t_url;
 
-    if (g_verbose)
+
+/**
+   splits an address like http://host:port/path into its parts
+   returns 0 on success
+*/
+int parse_url(const char * address, t_url * url)
+{
+    const char * prefix = "http://";
+    const char * host_start;
+    const char * host_end;
+    const char * path_start;
+    size_t host_len;
+
+    if (strncmp(address, prefix, strlen(prefix)) != 0)
     {
-      int major, minor, patch;
-      zmq_version (&major, &minor, &patch);
-      printf ("Current ØMQ version is %d.%d.%d\n", major, minor, patch);
+        fprintf(stderr, "Unsupported address '%s': expected an URL like %s\n", address, DEFAULT_ADDRESS);
+        return -1;
     }
 
-    zmq_setsockopt(requester,ZMQ_LINGER,&linger,sizeof(linger));
-    zmq_setsockopt(requester,ZMQ_RCVTIMEO,&linger,sizeof(linger));
-    zmq_connect (requester, address);
+    host_start = address + strlen(prefix);
+    path_start = strchr(host_start, '/');
+    if (path_start == NULL) path_start = host_start + strlen(host_start);
 
-    if (g_verbose) printf("connected to: %s",address);
-
-
-    zmq_ret = zmq_send (requester, request, request_len, 0);
-
-    if (zmq_ret > 0)
+    host_end = memchr(host_start, ':', path_start - host_start);
+    if (host_end != NULL)
     {
-        zmq_ret = zmq_recv (requester, response, max_response_len - 1, 0);
-
-        if (zmq_ret > 0)
-        {
-            response[zmq_ret] = '\0';
-            printf ("Received %s (%d Bytes)\n", response,zmq_ret);
-            ret = 0;
-        }
-        else
-        {
-            printf ("zmq_recv rturned %d \n", zmq_ret);
-        }
+        snprintf(url->port, MAX_STRLEN, "%.*s", (int)(path_start - host_end - 1), host_end + 1);
     }
     else
     {
-      if (g_verbose) printf ("zmq_send returned %d\n", zmq_ret);
+        host_end = path_start;
+        snprintf(url->port, MAX_STRLEN, "80");
     }
 
-    zmq_close (requester);
-    zmq_ctx_destroy (context);
-    return (ret);
+    host_len = host_end - host_start;
+    if (host_len == 0 || host_len >= MAX_STRLEN || strlen(url->port) == 0)
+    {
+        fprintf(stderr, "Invalid address '%s'\n", address);
+        return -1;
+    }
+    snprintf(url->host, MAX_STRLEN, "%.*s", (int)host_len, host_start);
+    snprintf(url->path, MAX_STRLEN, "%s", (*path_start == '\0') ? "/" : path_start);
+    return 0;
+}
+
+
+int connect_to_host(t_url * url)
+{
+    struct addrinfo hints;
+    struct addrinfo * result;
+    struct addrinfo * rp;
+    struct timeval timeout = {TIMEOUT_SECONDS, 0};
+    int sock = -1;
+
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+
+    if (getaddrinfo(url->host, url->port, &hints, &result) != 0)
+    {
+        printf("Could not resolve host %s\n", url->host);
+        return -1;
+    }
+
+    for (rp = result; rp != NULL; rp = rp->ai_next)
+    {
+        sock = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
+        if (sock == -1) continue;
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+        if (connect(sock, rp->ai_addr, rp->ai_addrlen) == 0) break;
+        close(sock);
+        sock = -1;
+    }
+    freeaddrinfo(result);
+
+    if (sock == -1) printf("Could not connect to %s:%s\n", url->host, url->port);
+    return sock;
+}
+
+
+int send_all(int sock, const char * data, size_t len)
+{
+    ssize_t sent;
+
+    while (len > 0)
+    {
+        sent = send(sock, data, len, 0);
+        if (sent <= 0) return -1;
+        data += sent;
+        len -= sent;
+    }
+    return 0;
+}
+
+
+int send_http_request_and_wait_response(char * request, int request_len, char * response, int max_response_len, char * address)
+{
+    char http_request[MAX_HTTP_STRLEN];
+    char http_response[MAX_HTTP_STRLEN];
+    char * body;
+    int http_request_len;
+    int received = 0;
+    int status = 0;
+    int sock;
+    ssize_t n;
+    t_url url;
+
+    if (parse_url(address, &url) != 0) return -1;
+
+    sock = connect_to_host(&url);
+    if (sock == -1) return -1;
+
+    if (g_verbose) printf("connected to: %s\n", address);
+
+    // HTTP/1.0 with Connection: close -> the server ends the response by closing the connection
+    http_request_len = snprintf(http_request, MAX_HTTP_STRLEN,
+        "POST %s HTTP/1.0\r\n"
+        "Host: %s:%s\r\n"
+        "Content-Type: application/json\r\n"
+        "Content-Length: %d\r\n"
+        "Connection: close\r\n"
+        "\r\n"
+        "%s",
+        url.path, url.host, url.port, request_len, request);
+
+    if (http_request_len >= MAX_HTTP_STRLEN || send_all(sock, http_request, http_request_len) != 0)
+    {
+        if (g_verbose) printf("sending request failed\n");
+        close(sock);
+        return -1;
+    }
+
+    while (received < MAX_HTTP_STRLEN - 1)
+    {
+        n = recv(sock, http_response + received, MAX_HTTP_STRLEN - 1 - received, 0);
+        if (n <= 0) break;
+        received += n;
+    }
+    close(sock);
+    http_response[received] = '\0';
+
+    body = strstr(http_response, "\r\n\r\n");
+    if (body == NULL || sscanf(http_response, "HTTP/%*s %d", &status) != 1)
+    {
+        printf("Received no valid HTTP response (%d Bytes)\n", received);
+        return -1;
+    }
+    body += 4;
+
+    snprintf(response, max_response_len, "%s", body);
+    if (status != 200)
+    {
+        printf("HTTP status %d: %s\n", status, response);
+        return -1;
+    }
+
+    printf ("Received %s (%d Bytes)\n", response, (int)strlen(response));
+    return 0;
 }
 
 
@@ -131,9 +264,9 @@ void * connect_and_send_request(t_request * tr)
     snprintf(json_request,MAX_REQEST_STRLEN,"{\"package\": \"%s\", \"plugin\": \"%s\", \"method\": \"%s\", %s\"id\":%d}",tr->package,tr->object,tr->method,kwargs,123);
     json_len = strlen(json_request);
 
-    if (g_verbose) printf("Sending Request (%ld Bytes):\n%s\n",json_len,json_request);
+    if (g_verbose) printf("Sending Request (%zu Bytes):\n%s\n",json_len,json_request);
 
-    send_zmq_request_and_wait_response(json_request,json_len,json_response,MAX_REQEST_STRLEN,tr->address);
+    send_http_request_and_wait_response(json_request,json_len,json_response,MAX_REQEST_STRLEN,tr->address);
 
     return 0;
 }
@@ -163,7 +296,7 @@ void usage(void)
     fprintf(stderr,"    -p, --package package\n");
     fprintf(stderr,"    -o, --object plugin\n");
     fprintf(stderr,"    -m, --method method\n");
-    fprintf(stderr,"    -a, --address   default=tcp://localhost:5555\n");
+    fprintf(stderr,"    -a, --address   default=%s\n", DEFAULT_ADDRESS);
     fprintf(stderr,"    -v verbose\n");
 
     fprintf(stderr,"last change %s\n\n",__DATE__);
@@ -177,7 +310,7 @@ void usage(void)
 int HandleOptions(int argc,char *argv[], t_request * tr)
 {
   int c;
-  sprintf(tr->address,"tcp://localhost:5555");
+  snprintf(tr->address, MAX_STRLEN, "%s", DEFAULT_ADDRESS);
 
   const struct option long_options[] =
   {

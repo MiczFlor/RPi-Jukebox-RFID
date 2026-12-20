@@ -84,8 +84,9 @@ listing, batch deletion, and MPD refresh use the corresponding `entries` and
 endpoint; RPC and other JSON requests retain their 1 MiB limit.
 
 The old ZeroMQ-over-WebSocket endpoints on ports `5556` and `5557` were
-intentionally removed. Native ZeroMQ clients remain wire-compatible on TCP RPC
-port `5555` and publishing port `5558`.
+intentionally removed. The Jukebox no longer uses ZeroMQ: native clients send
+RPC requests to `/api/v1/rpc` and subscribe to events through
+`/api/v1/events`, the same interfaces the Web App uses.
 
 ## Checks and production build
 
