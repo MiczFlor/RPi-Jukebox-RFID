@@ -10,6 +10,7 @@ import BottomNavigationAction from '@mui/material/BottomNavigationAction';
 import BookmarksIcon from '@mui/icons-material/Bookmarks';
 import HomeIcon from '@mui/icons-material/Home';
 import MusicNoteIcon from '@mui/icons-material/MusicNote';
+import MicIcon from '@mui/icons-material/Mic';
 import SettingsIcon from '@mui/icons-material/Settings';
 
 const navigationItems = [
@@ -30,6 +31,12 @@ const navigationItems = [
     labelKey: 'navigation.cards',
     matchPattern: { path: '/cards/*' },
     to: '/cards',
+  },
+  {
+    icon: MicIcon,
+    labelKey: 'navigation.recordings',
+    matchPattern: { path: '/recordings/*' },
+    to: '/recordings',
   },
   {
     icon: SettingsIcon,
