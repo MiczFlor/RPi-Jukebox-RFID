@@ -282,3 +282,9 @@ def test_stale_timers_are_ignored():
 
 def test_policy_accepts_strings():
     assert RecorderMachine('interrupt', TIMEOUTS).policy is Policy.INTERRUPT
+
+
+def test_record_card_cancels_the_erase_confirmation():
+    m = erase_confirm()
+    assert m.tap('R', CardKind.RECORD, None, now=2) == Decision(True, (CancelTimer(), Sound('cancelled')))
+    assert m.state is State.IDLE

@@ -484,3 +484,30 @@ def test_get_state_reports_the_elapsed_time(rig):
 
     assert rig.service.get_state() == {
         'enabled': True, 'state': 'recording', 'card_id': 'C1', 'elapsed_sec': 2.0, 'max_duration_sec': 300}
+
+
+def test_eraser_pauses_the_player(rig):
+    rig.swipe('E')
+
+    assert rig.host.calls == [('pause_player',)]
+    assert rig.service.state is State.ERASE_ARMED
+
+
+def test_record_card_switches_from_erasing_to_arming(rig):
+    rig.swipe('E')
+
+    assert rig.swipe('R') == 'claimed'
+
+    assert rig.service.state is State.ARMED
+    assert rig.sounds == ['erase_armed', 'armed']
+
+
+def test_record_card_after_the_eraser_runs_the_pre_checks(tmp_path):
+    rig = started(tmp_path, check_capture_device=True)
+    rig.swipe('E')
+    rig.device_available = False
+
+    rig.swipe('R')
+
+    assert rig.sounds == ['erase_armed', 'error']
+    assert rig.service.state is State.ERASE_ARMED

@@ -170,6 +170,9 @@ class RecorderMachine:
             return Decision(False)
         if self.state is State.SAVING:
             return Decision(True)
+        if self.state is State.ERASE_CONFIRM:
+            # Any card but the one to erase cancels, including the Record and Eraser cards
+            return self._tap_erase_confirm(card_id, kind, folder, now)
         if kind is CardKind.RECORD:
             return Decision(True, self.press_record())
         if kind is CardKind.ERASER:

@@ -28,6 +28,9 @@ logger = logging.getLogger('jb.recorder')
 TOPIC_STATE = 'recorder.state'
 TOPIC_RECORDINGS = 'recorder.recordings.has_changed'
 
+#: States in which the Record card arms the recorder
+_ARMING_STATES = (State.IDLE, State.ERASE_ARMED, State.ERASE_CONFIRM)
+
 
 @dataclass(frozen=True)
 class RecorderConfig:
@@ -122,19 +125,27 @@ class RecorderService:
 
     def arm_record(self) -> None:
         """Record card or button: arm, cancel, pause or resume, depending on the state"""
-        if self.state is State.IDLE:
+        state = self.state
+        if state in _ARMING_STATES:
             problem = self._arm_problem()
             if problem is not None:
                 logger.error(f"Cannot start the recorder: {problem}")
                 self._feedback('error')
                 return
-            # Pause while still IDLE, so this player command does not end our own session
-            self._host.pause_player_if_playing()
+        if state is State.IDLE:
+            self._pause_player()
         self._transition(self._machine.press_record)
 
     def arm_erase(self) -> None:
         """Eraser card or button"""
+        if self.state is State.IDLE:
+            self._pause_player()
         self._transition(self._machine.press_eraser)
+
+    def _pause_player(self) -> None:
+        # Pause while still IDLE, so this player command does not end our own session.
+        # Later playback commands end the session, so the player stays paused while it is active.
+        self._host.pause_player_if_playing()
 
     def cancel(self) -> None:
         """Cancel the session. An active recording is saved"""
@@ -145,6 +156,10 @@ class RecorderService:
         if self.state is State.IDLE:
             return False
         kind, folder = classify(card_entry, self._store.folder_exists)
+        if kind is CardKind.RECORD and self.state is State.ERASE_ARMED:
+            # Switching from erasing to recording runs the same checks as arming from IDLE
+            self.arm_record()
+            return True
         decision = self._transition(lambda: self._machine.tap(str(card_id), kind, folder, self._clock()))
         return decision.claimed
 
