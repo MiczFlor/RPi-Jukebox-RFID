@@ -181,7 +181,8 @@ class PlayerCoordinator:
 
     @plugs.tag
     def pause(self, state: int = 1):
-        self._notify_playback_command('pause')
+        # pause(0) resumes playback
+        self._notify_playback_command('resume' if str(state) == '0' else 'pause')
         return self._call_active('pause', state)
 
     @plugs.tag

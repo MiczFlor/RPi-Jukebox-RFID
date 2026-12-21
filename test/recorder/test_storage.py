@@ -6,6 +6,7 @@ from datetime import datetime
 
 import pytest
 
+import components.recorder.storage as storage
 from components.recorder.storage import RecordingStore
 
 RATE = 100
@@ -188,3 +189,44 @@ def test_missing_recordings_are_reported(store):
 
 def test_free_space(store):
     assert store.free_space_mb() > 0
+
+
+def test_a_failed_move_keeps_the_recording_for_recovery(store, tmp_path, clock, monkeypatch):
+    session = record(store, seconds=2)
+    real_move = storage._move_file
+
+    def broken(source, target):
+        raise PermissionError('library is read-only')
+
+    monkeypatch.setattr(storage, '_move_file', broken)
+    with pytest.raises(PermissionError):
+        store.finalize(session)
+    monkeypatch.setattr(storage, '_move_file', real_move)
+
+    [pending] = make_store(tmp_path, clock).pending_sessions()
+    folder = store.finalize(pending)
+
+    with wave.open(str(tmp_path / 'library' / folder / 'recording.wav')) as wav:
+        assert wav.getnframes() == 200
+
+
+def test_a_converted_session_without_raw_audio_is_kept(store):
+    session = record(store, seconds=2)
+    store._write_wav(session.raw_path, session.path / 'recording.wav')
+    session.raw_path.unlink()
+
+    folder = store.finalize(session)
+
+    assert store.folder_exists(folder)
+
+
+def test_free_space_considers_the_library(store, monkeypatch):
+    usage = {'work': 500, 'library': 20}
+
+    def disk_usage(path):
+        name = 'library' if path.name == 'Recordings' else 'work'
+        return shutil._ntuple_diskusage(0, 0, usage[name] * 1024 * 1024)
+
+    monkeypatch.setattr(storage.shutil, 'disk_usage', disk_usage)
+
+    assert store.free_space_mb() == 20

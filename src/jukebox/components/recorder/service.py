@@ -30,6 +30,8 @@ TOPIC_RECORDINGS = 'recorder.recordings.has_changed'
 
 #: States in which the Record card arms the recorder
 _ARMING_STATES = (State.IDLE, State.ERASE_ARMED, State.ERASE_CONFIRM)
+#: Commands that change nothing while the player is not playing. They only end a session during playback
+_PASSIVE_COMMANDS = ('pause', 'stop')
 
 
 @dataclass(frozen=True)
@@ -51,7 +53,7 @@ class RecorderService:
 
     *host* connects to the rest of the jukebox: ``card_entries()``, ``register_recording(card_id, folder)``,
     ``delete_card(card_id)``, ``rescan(folder, wait)``, ``play_folder(folder)``,
-    ``pause_player_if_playing()`` and ``publish(topic, payload)``.
+    ``player_is_playing()``, ``pause_player_if_playing()`` and ``publish(topic, payload)``.
     *feedback* is called with an event name from :data:`feedback.EVENTS`.
     *capture_factory* is called with the capture exit callback and returns a :class:`capture.Capture`.
     """
@@ -60,7 +62,7 @@ class RecorderService:
                  *, capture_factory, clock: Callable[[], float] = time.monotonic,
                  timer_factory=threading.Timer, spawn=_spawn_thread,
                  capture_device_available: Callable[[], bool] = has_capture_device,
-                 tick_seconds: Optional[float] = 1.0):
+                 tick_seconds: Optional[float] = 1.0, shutdown_timeout: float = 10.0):
         self.config = config
         self._store = store
         self._feedback = feedback
@@ -70,13 +72,17 @@ class RecorderService:
         self._spawn = spawn
         self._capture_device_available = capture_device_available
         self._tick_seconds = tick_seconds
+        self._shutdown_timeout = shutdown_timeout
         self._lock = threading.RLock()
         self._machine = RecorderMachine(config.policy, config.timeouts)
         self._capture = capture_factory(self._on_capture_exit)
         self._session: Optional[Session] = None
         self._timer = None
         self._timer_token = 0
-        self._synchronous_finalize = False
+        self._shutting_down = False
+        #: Cleared while a recording is being saved
+        self._saved = threading.Event()
+        self._saved.set()
         self._stop_ticker = threading.Event()
         self._handlers = {
             Sound: self._do_sound,
@@ -107,13 +113,19 @@ class RecorderService:
         self._publish_state()
 
     def shutdown(self) -> None:
-        """Save an active recording synchronously and stop the workers"""
+        """Save an active recording and stop the workers
+
+        Saves silently and synchronously, and waits for a save already in progress (e.g. started by the
+        player stop that precedes the plugin shutdown), while the cards and player plugins are still loaded.
+        """
         self._stop_ticker.set()
         with self._lock:
-            self._synchronous_finalize = True
+            self._shutting_down = True
             effects = self._machine.abort()
         self._execute(effects)
         self._do_cancel_timer()
+        if not self._saved.wait(self._shutdown_timeout):
+            logger.error(f"Saving the recording did not finish within {self._shutdown_timeout} s")
 
     # ------------------------------------------------------------------
     # Cards, buttons and the player
@@ -167,6 +179,10 @@ class RecorderService:
         """Playback-command callback of the player: anything that plays ends the session"""
         if self.state in (State.IDLE, State.SAVING):
             return
+        if command in _PASSIVE_COMMANDS and not self._host.player_is_playing():
+            # e.g. the card removal action of a card that was on the reader before the Record card
+            logger.debug(f"Ignoring player command '{command}': nothing is playing")
+            return
         logger.info(f"Player command '{command}' ends the recorder session")
         self._transition(self._machine.abort)
 
@@ -198,7 +214,7 @@ class RecorderService:
 
     def restore_recording(self, recording_id: str) -> str:
         folder = self._store.restore(recording_id)
-        self._host.rescan(self._store.library_folder, wait=True)
+        self._rescan(wait=False)
         self._recordings_changed()
         return folder
 
@@ -265,33 +281,40 @@ class RecorderService:
             self._timer = None
 
     def _on_timer(self, name: str, token: int) -> None:
-        with self._lock:
+        def step():
+            # Checked under the lock, so a timer that expires during a transition cannot cancel its result
             if token != self._timer_token:
-                return
+                return ()
             self._timer = None
-        self._transition(lambda: self._machine.timer_expired(name))
+            return self._machine.timer_expired(name)
+
+        self._transition(step)
 
     def _do_start_capture(self, effect: StartCapture) -> None:
-        with self._lock:
-            if (self._machine.state is not State.RECORDING or self._machine.card_id != effect.card_id
-                    or self._session is not None):
-                return
-            effects = self._start_capture_locked(lambda: self._store.new_session(effect.card_id))
-        self._run_follow_up(effects)
+        self._start_capture(effect.card_id)
 
     def _do_resume_capture(self, effect: ResumeCapture) -> None:
+        self._start_capture(None)
+
+    def _start_capture(self, card_id: Optional[str]) -> None:
+        """Start or resume capturing, unless the session has moved on in the meantime
+
+        The session is created on the first start. That may be a resume, if the Record card paused the
+        recorder while the start sound was playing."""
         with self._lock:
-            session = self._session
-            if self._machine.state is not State.RECORDING or session is None or self._capture.running:
+            if self._machine.state is not State.RECORDING or self._capture.running:
                 return
-            effects = self._start_capture_locked(lambda: session)
+            if card_id is not None and card_id != self._machine.card_id:
+                return
+            effects = self._start_capture_locked(self._machine.card_id)
         self._run_follow_up(effects)
 
-    def _start_capture_locked(self, get_session):
+    def _start_capture_locked(self, card_id: str):
         """Start capturing. Returns follow-up effects when the capture cannot run"""
         try:
-            session = get_session()
-            self._session = session
+            if self._session is None:
+                self._session = self._store.new_session(card_id)
+            session = self._session
             remaining = self.config.max_duration_sec - self._store.recorded_seconds(session)
             if remaining < 1:
                 return self._machine.capture_ended(reached_limit=True)
@@ -319,17 +342,21 @@ class RecorderService:
         with self._lock:
             self._capture.stop()
             session, self._session = self._session, None
-            synchronous = self._synchronous_finalize
+            synchronous = self._shutting_down
+            self._saved.clear()
 
         def job():
-            outcome = 'error'
             try:
-                outcome = 'cancelled' if session is None else self._save_session(session, wait=not synchronous)
-            except Exception:
-                logger.exception('Saving the recording failed')
-            if not effect.silent:
-                self._feedback('error' if effect.failed else outcome)
-            self._transition(self._machine.saved)
+                outcome = 'error'
+                try:
+                    outcome = 'cancelled' if session is None else self._save_session(session, wait=True)
+                except Exception:
+                    logger.exception('Saving the recording failed')
+                if not effect.silent and not self._shutting_down:
+                    self._feedback('error' if effect.failed else outcome)
+                self._transition(self._machine.saved)
+            finally:
+                self._saved.set()
 
         if synchronous:
             job()
@@ -343,7 +370,8 @@ class RecorderService:
             logger.info(f"Recording '{session.id}' was too short and has been discarded")
             return 'cancelled'
         outcome = 'saved' if session.card_id is None else self._assign(session.card_id, folder)
-        self._host.rescan(self._store.library_folder, wait=wait)
+        # Waiting lets the card play right away. Saving runs on a worker thread or at startup
+        self._rescan(wait=wait)
         self._recordings_changed()
         logger.info(f"Saved the recording '{folder}'")
         return outcome
@@ -381,5 +409,10 @@ class RecorderService:
             except Exception as error:
                 logger.error(f"Could not free card '{card_id}': {error}")
         self._store.purge_expired()
-        self._host.rescan(self._store.library_folder, wait=True)
+        # Do not wait: erasing runs on the reader or RPC thread
+        self._rescan(wait=False)
         self._recordings_changed()
+
+    def _rescan(self, *, wait: bool) -> None:
+        """Rescan the recordings folder. Never waits for MPD while shutting down"""
+        self._host.rescan(self._store.library_folder, wait=wait and not self._shutting_down)

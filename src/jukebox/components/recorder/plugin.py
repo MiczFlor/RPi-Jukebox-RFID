@@ -71,9 +71,13 @@ class JukeboxHost:
         plugs.call('player', 'ctrl', 'play_card', args=[folder])
 
     @staticmethod
-    def pause_player_if_playing():
+    def player_is_playing():
         status = plugs.call_ignore_errors('player', 'ctrl', 'playerstatus') or {}
-        if status.get('state') == 'play':
+        return status.get('state') == 'play'
+
+    @staticmethod
+    def pause_player_if_playing():
+        if JukeboxHost.player_is_playing():
             plugs.call_ignore_errors('player', 'ctrl', 'pause')
 
     @staticmethod

@@ -61,7 +61,9 @@ class Capture:
                 raise RuntimeError('Capture is already running')
             output = open(raw_path, 'ab')
             try:
-                process = self._popen(self.argv(max_seconds), stdout=output, stderr=subprocess.DEVNULL)
+                # Own session: a Ctrl-C or SIGTERM to the jukebox must not end the capture behind our back
+                process = self._popen(self.argv(max_seconds), stdout=output, stderr=subprocess.DEVNULL,
+                                      start_new_session=True)
             except Exception:
                 output.close()
                 raise
@@ -83,7 +85,11 @@ class Capture:
         except subprocess.TimeoutExpired:
             logger.warning('arecord did not stop in time; killing it')
             process.kill()
-            process.wait()
+            try:
+                process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                # Never block the jukebox on a process stuck in the kernel, e.g. after unplugging the microphone
+                logger.error('arecord does not exit; giving up on it')
         self._release(process)
 
     def _release(self, process) -> None:

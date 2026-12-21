@@ -10,8 +10,10 @@ Layout (see the spec, Storage):
 outside (RPC) is validated against that pattern, so no path outside these folders can be reached.
 """
 
+import errno
 import json
 import logging
+import os
 import re
 import shutil
 import time
@@ -45,6 +47,19 @@ class Session:
     @property
     def raw_path(self) -> Path:
         return self.path / RAW_NAME
+
+
+def _move_file(source: Path, target: Path) -> None:
+    """Move a file so that *target* never holds a partial file, also across filesystems"""
+    try:
+        os.replace(source, target)
+    except OSError as error:
+        if error.errno != errno.EXDEV:
+            raise
+        partial = target.with_name(target.name + '.part')
+        shutil.copyfile(source, partial)
+        os.replace(partial, target)
+        source.unlink()
 
 
 def _iso(timestamp: float) -> str:
@@ -87,7 +102,7 @@ class RecordingStore:
 
     @staticmethod
     def validate_id(recording_id) -> str:
-        if not isinstance(recording_id, str) or not ID_PATTERN.match(recording_id):
+        if not isinstance(recording_id, str) or not ID_PATTERN.fullmatch(recording_id):
             raise ValueError(f"Invalid recording id: {recording_id!r}")
         return recording_id
 
@@ -101,7 +116,7 @@ class RecordingStore:
         if not isinstance(folder, str) or not folder.startswith(prefix):
             return None
         candidate = folder[len(prefix):]
-        return candidate if ID_PATTERN.match(candidate) else None
+        return candidate if ID_PATTERN.fullmatch(candidate) else None
 
     def folder_exists(self, folder) -> bool:
         recording_id = self.id_of(folder)
@@ -145,7 +160,7 @@ class RecordingStore:
             return []
         sessions = []
         for path in sorted(self._work_dir.iterdir()):
-            if not path.is_dir() or not ID_PATTERN.match(path.name):
+            if not path.is_dir() or not ID_PATTERN.fullmatch(path.name):
                 continue
             card_id = None
             try:
@@ -158,16 +173,28 @@ class RecordingStore:
     def finalize(self, session: Session) -> Optional[str]:
         """Turn a session into a library recording
 
-        Returns the library folder, or None if the recording was too short and has been discarded."""
-        if self.recorded_seconds(session) < self._min_duration:
-            self.discard(session)
-            return None
-        self._write_wav(session.raw_path, session.path / WAV_NAME)
-        session.raw_path.unlink()
-        (session.path / SESSION_NAME).unlink(missing_ok=True)
+        Returns the library folder, or None if the recording was too short and has been discarded.
+
+        Safe to repeat after a crash: the session is removed only once its WAV file is in the library, and
+        a session that already holds its WAV file is never discarded."""
+        wav_path = session.path / WAV_NAME
+        if not wav_path.is_file():
+            if self.recorded_seconds(session) < self._min_duration:
+                self.discard(session)
+                return None
+            partial = session.path / (WAV_NAME + '.part')
+            self._write_wav(session.raw_path, partial)
+            os.replace(partial, wav_path)
         self._recordings_dir.mkdir(parents=True, exist_ok=True)
         target_id = self._unique(session.id, (self._recordings_dir,))
-        shutil.move(str(session.path), str(self._recordings_dir / target_id))
+        target = self._recordings_dir / target_id
+        target.mkdir()
+        try:
+            _move_file(wav_path, target / WAV_NAME)
+        except BaseException:
+            shutil.rmtree(target, ignore_errors=True)
+            raise
+        self.discard(session)
         return f'{self._library_folder}/{target_id}'
 
     def discard(self, session: Session) -> None:
@@ -221,7 +248,7 @@ class RecordingStore:
         if not directory.is_dir():
             return []
         return sorted(path for path in directory.iterdir()
-                      if path.is_dir() and ID_PATTERN.match(path.name) and (path / WAV_NAME).is_file())
+                      if path.is_dir() and ID_PATTERN.fullmatch(path.name) and (path / WAV_NAME).is_file())
 
     @staticmethod
     def _duration(wav_path: Path) -> float:
@@ -287,7 +314,11 @@ class RecordingStore:
         return purged
 
     def free_space_mb(self) -> float:
-        path = self._work_dir
+        """Free space in MB on the fuller of the work and the library filesystem"""
+        return min(self._free_mb(self._work_dir), self._free_mb(self._recordings_dir))
+
+    @staticmethod
+    def _free_mb(path: Path) -> float:
         while not path.exists() and path != path.parent:
             path = path.parent
         return shutil.disk_usage(path).free / (1024 * 1024)

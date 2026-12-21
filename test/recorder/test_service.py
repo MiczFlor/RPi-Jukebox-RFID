@@ -1,3 +1,6 @@
+import threading
+import time
+
 import pytest
 
 from components.recorder.service import TOPIC_RECORDINGS, TOPIC_STATE, RecorderConfig, RecorderService
@@ -69,6 +72,7 @@ class FakeHost:
         self.calls = []
         self.published = []
         self.fail_register = False
+        self.playing = False
 
     def card_entries(self):
         return dict(self.cards)
@@ -91,6 +95,10 @@ class FakeHost:
 
     def pause_player_if_playing(self):
         self.calls.append(('pause_player',))
+        self.playing = False
+
+    def player_is_playing(self):
+        return self.playing
 
     def publish(self, topic, payload):
         self.published.append((topic, payload))
@@ -99,7 +107,7 @@ class FakeHost:
 class Rig:
     """A recorder service with fakes for capture, timers, threads and the jukebox"""
 
-    def __init__(self, tmp_path, **config):
+    def __init__(self, tmp_path, spawn=None, **config):
         self.clock = Clock()
         self.sounds = []
         self.host = FakeHost()
@@ -116,7 +124,8 @@ class Rig:
             RecorderConfig(**settings), self.store, self.sounds.append, self.host,
             capture_factory=self._capture, clock=self.clock,
             timer_factory=lambda *args, **kwargs: FakeTimer(self.timers, *args, **kwargs),
-            spawn=self._spawn, capture_device_available=lambda: self.device_available, tick_seconds=None)
+            spawn=spawn or self._spawn, capture_device_available=lambda: self.device_available,
+            tick_seconds=None, shutdown_timeout=5)
 
     def _capture(self, on_exit):
         self.capture = FakeCapture(on_exit)
@@ -511,3 +520,93 @@ def test_record_card_after_the_eraser_runs_the_pre_checks(tmp_path):
 
     assert rig.sounds == ['erase_armed', 'error']
     assert rig.service.state is State.ERASE_ARMED
+
+
+@pytest.mark.parametrize('command', ['pause', 'stop'])
+def test_pause_or_stop_while_nothing_plays_keeps_the_session(rig, command):
+    rig.start_recording()
+
+    rig.service.on_playback_command(command)
+
+    assert rig.service.state is State.RECORDING
+
+
+@pytest.mark.parametrize('command', ['pause', 'stop'])
+def test_pause_or_stop_while_music_plays_ends_the_session(rig, command):
+    rig.swipe('R')
+    rig.host.playing = True
+
+    rig.service.on_playback_command(command)
+
+    assert rig.service.state is State.IDLE
+
+
+def test_shutdown_waits_for_a_save_in_progress(tmp_path):
+    def slow_spawn(job, name):
+        def run():
+            time.sleep(0.3)
+            job()
+        threading.Thread(target=run, daemon=True).start()
+
+    rig = Rig(tmp_path, spawn=slow_spawn)
+    rig.service.start()
+    rig.start_recording()
+    rig.service.on_playback_command('next')
+    assert rig.service.state is State.SAVING
+
+    rig.service.shutdown()
+
+    assert rig.service.state is State.IDLE
+    assert rig.host.cards['C1']['alias'] == 'play_recording'
+    assert ('rescan', 'Recordings', False) in rig.host.calls
+
+
+def test_feedback_is_silent_once_shutting_down(rig):
+    rig.start_recording()
+    rig.service.shutdown()
+
+    rig.capture.exit_by_itself(reached_limit=False)
+
+    assert rig.sounds == ['armed', 'start']
+
+
+def test_pausing_during_the_start_sound_still_records(rig):
+    rig.swipe('R')
+    original = rig.sounds.append
+
+    def pause_during_start(event):
+        original(event)
+        if event == 'start':
+            rig.service.arm_record()
+
+    rig.service._feedback = pause_during_start
+    rig.swipe('C1')
+    assert rig.service.state is State.PAUSED
+    assert not rig.capture.running
+
+    rig.swipe('R')
+
+    assert rig.service.state is State.RECORDING
+    assert rig.capture.running
+    rig.clock.now += 3
+    rig.swipe('C1')
+    assert rig.host.cards['C1']['alias'] == 'play_recording'
+
+
+def test_a_stale_timer_does_not_cancel_the_next_state(rig):
+    rig.swipe('R')
+    stale = rig.timers[-1]
+    rig.swipe('E')
+
+    stale.fire()
+
+    assert rig.service.state is State.ERASE_ARMED
+
+
+def test_erasing_does_not_wait_for_the_rescan(rig):
+    rig.record()
+    rig.swipe('E')
+    rig.swipe('C1')
+    rig.swipe('C1')
+
+    assert rig.host.calls[-1] == ('rescan', 'Recordings', False)

@@ -137,6 +137,11 @@ Commands that count: `play`, `pause`, `toggle`, `stop`, `next`, `prev`,
 `seek`, `rewind`, `replay`, `replay_if_stopped`, `resume`, `play_single`,
 `play_card`, `play_folder`, `play_album`, `queue_load`, `select_backend`.
 
+`pause` and `stop` count only while the player is playing, because they
+change nothing otherwise. This keeps, for example, the card removal action
+of a music card that was on the reader just before the Record card from
+cancelling the recorder. `pause(0)` resumes playback and counts as `resume`.
+
 Commands that do not count: status and read-only calls, `update`,
 `update_wait`, `shuffle`, `repeat`, and all volume calls. Volume calls
 are excluded because `jingle.play` changes the volume for feedback sounds.
@@ -150,9 +155,12 @@ calls the player, because the callback re-enters the recorder.
 ### Shutdown and power loss
 
 - `atexit`: if `RECORDING` or `PAUSED`, stop capture and finalize without
-  sound. Request a non-waiting MPD `update` for the folder. The recorder is
+  sound. Request a non-waiting MPD `update` for the folder. If a save is
+  already running (the daemon stops the player before the plugins shut
+  down, which starts a silent save), wait up to 10 s for it. The recorder is
   loaded after `player`, `cards`, and `rfid`, so its `atexit` runs first
-  (`plugs.close_down` runs handlers in reverse load order).
+  (`plugs.close_down` runs handlers in reverse load order). `arecord` runs
+  in its own session, so signals to the jukebox do not end the capture.
 - Startup: if the work directory holds an unfinished session, recover it
   (see Storage). It is assigned to its card if that card is still free,
   otherwise it becomes an unassigned recording.
@@ -256,9 +264,12 @@ Paths are relative to `src/jukebox`, following the existing config rule.
 
 Finalize steps:
 
-1. Write `recording.wav` from `audio.raw` (streamed, never loaded whole).
-2. Discard the session if shorter than `min_duration_sec`.
-3. Move the session folder into the library.
+1. Discard the session if shorter than `min_duration_sec`.
+2. Write `recording.wav` in the session folder from `audio.raw` (streamed,
+   never loaded whole, through a temporary file).
+3. Move `recording.wav` into a new library folder, then remove the session
+   folder. Each step is safe to repeat: recovery skips step 1 and 2 for a
+   session that already holds its `recording.wav`.
 4. Register the card with `cards.register_card(card_id, 'play_recording', args=[folder], overwrite=True)`.
    `overwrite` is needed for `free` cards whose old `play_recording` entry
    points to a missing folder.
@@ -266,10 +277,11 @@ Finalize steps:
    whole `library_folder` also covers removals.
 6. Publish `recorder.recordings.has_changed`.
 
-Trash steps: delete every card entry whose `play_recording` arg is the
-folder, move the folder to trash with `trash.json`, rescan `library_folder`,
-publish. Restore moves it back into the library as unassigned (with a new
-suffix on a name clash), rescans `library_folder`, and publishes.
+Trash steps: move the folder to trash with `trash.json`, delete every card
+entry whose `play_recording` arg is the folder, rescan `library_folder`
+without waiting, publish. Restore moves it back into the library as
+unassigned (with a new suffix on a name clash), rescans `library_folder`,
+and publishes.
 
 Purge: trash entries older than `trash_retention_days` are deleted at
 startup and after every trash operation. `0` keeps them forever.

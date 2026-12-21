@@ -482,3 +482,14 @@ def test_update_forwards_an_optional_folder():
 
     update.assert_called_once_with('Recordings')
     update_wait.assert_called_once_with('Recordings')
+
+
+@pytest.mark.parametrize(('state', 'command'), [(1, 'pause'), (0, 'resume'), ('0', 'resume')])
+def test_pause_zero_is_reported_as_resume(state, command):
+    callbacks = Mock()
+    coordinator = PlayerCoordinator(playback_command_callbacks=callbacks)
+    coordinator.register_backend('mpd', backend_with(pause=Mock()))
+
+    coordinator.pause(state)
+
+    callbacks.run_callbacks.assert_called_once_with(command)

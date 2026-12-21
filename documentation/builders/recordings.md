@@ -64,7 +64,7 @@ To cancel before recording starts, tap the Record card again or simply wait 15 s
 
 While the recorder waits for a card or records, other registered cards (music, volume, ...) are refused with a short "nope" sound. With `other_cards: interrupt`, they work instead: an active recording is saved first.
 
-Buttons, the Web App and timers always work. Any playback command (play, pause, next, ...) cancels a waiting recorder and saves an active recording.
+Buttons, the Web App and timers always work. Any playback command (play, next, ...) cancels a waiting recorder and saves an active recording. Pause and stop do so only while something is playing.
 
 ## Managing recordings in the Web App
 

@@ -108,3 +108,50 @@ def test_has_capture_device():
         raise OSError('arecord not installed')
 
     assert not has_capture_device(run=missing)
+
+
+class HungProcess:
+    """A process that ignores SIGINT and SIGKILL"""
+
+    def __init__(self, *args, **kwargs):
+        self.released = threading.Event()
+        HungProcess.last = self
+
+    def send_signal(self, signum):
+        pass
+
+    def kill(self):
+        pass
+
+    def wait(self, timeout=None):
+        if timeout is None:
+            self.released.wait()
+            return -9
+        raise subprocess.TimeoutExpired('arecord', timeout)
+
+
+def test_stop_gives_up_on_a_hung_process(tmp_path):
+    capture = Capture('default', RATE, command=FAKE, popen=HungProcess)
+    capture.start(tmp_path / 'audio.raw', 10)
+
+    started = time.monotonic()
+    capture.stop(timeout=0.1)
+
+    assert time.monotonic() - started < 1
+    assert not capture.running
+    HungProcess.last.released.set()
+
+
+def test_arecord_runs_in_its_own_session(tmp_path):
+    seen = {}
+
+    def popen(*args, **kwargs):
+        seen.update(kwargs)
+        return HungProcess()
+
+    capture = Capture('default', RATE, command=FAKE, popen=popen)
+    capture.start(tmp_path / 'audio.raw', 10)
+    capture.stop(timeout=0.1)
+    HungProcess.last.released.set()
+
+    assert seen['start_new_session'] is True
