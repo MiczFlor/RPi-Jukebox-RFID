@@ -48,15 +48,26 @@ path must exactly match `players.spotify.redirect_uri`.
 ### Install
 
 For a new installation, follow the regular
-[Phoniebox installation guide](installation.md). When prompted:
+[Phoniebox installation guide](installation.md). Choose **Custom** as setup
+type and select **Spotify** in the extras. The installer then guides you
+through both credentials:
 
-1. Enable Spotify support.
-2. Enter the developer app Client ID.
-3. Register the displayed redirect URI in the Spotify dashboard and press
-   Enter to accept it. Enter a different URI only for custom HTTPS setups.
-4. Choose a distinct Spotify Connect device name for each box. For two boxes
-   that play simultaneously, pair and authorize each with its own Premium
-   account. Spotify allows one playback session per account.
+1. **Soloist API key**: create it at
+   <https://developer.spotify.com/dashboard/soloist> and paste it into the
+   hidden field. The installer stores it for the receiver and never writes it
+   to the log or the answer file. Leave the field empty to
+   [add the key after the installation](#pair-the-receiver).
+2. **Spotify developer app**: create it as described
+   [above](#create-the-spotify-developer-app) with the displayed redirect URI
+   and enter its Client ID.
+3. **Device name**: choose a distinct Spotify Connect name for each box. For
+   two boxes that play simultaneously, pair and authorize each with its own
+   Premium account. Spotify allows one playback session per account.
+
+To use a custom HTTPS redirect URI, set `SPOTIFY_REDIRECT_URI` in an
+[answer file](installation.md#install-without-questions). An answer file can
+also point to the Soloist API key with
+`SPOTIFY_SOLOIST_API_KEY_FILE=/path/to/file`.
 
 The installer downloads the ARMv7, ARM64 or x86-64 Linux build directly from
 Spotify, verifies its checksum and enables the `soloist` user service. On
@@ -82,7 +93,10 @@ Spotify app to pair it for the first time.
 
 ### Pair the receiver
 
-After a fresh install, sign in to the Pi as the installing user. Generate a
+If you entered the Soloist API key during the installation, skip to selecting
+the box in the Spotify app below.
+
+Otherwise sign in to the Pi as the installing user. Generate a
 [personal Soloist API key](https://developer.spotify.com/dashboard/soloist)
 and paste it at the hidden prompt:
 

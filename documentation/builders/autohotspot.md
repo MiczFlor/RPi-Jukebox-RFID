@@ -11,14 +11,16 @@ When the Jukebox cannot connect to a known WiFi, it will automatically create a 
 You can connect to this hotspot using the password set during installation.
 Afterwards, you can access the Web App or connect via SSH as before, using the IP from the configuration.
 
-The default configuration is
+The installer suggests this configuration and shows the password again when it finishes:
 
 ``` text
 * SSID              : Phoniebox_Hotspot_<hostname>
-* Password          : PlayItLoud!
-* WiFi Country Code : DE
+* Password          : generated for each Phoniebox, e.g. k7mf-q2xa-9tde
+* WiFi Country Code : the country set in raspi-config, otherwise DE
 * IP                : 10.0.0.1
 ```
+
+The installer saves the password in the answer file `~/INSTALL-<id>.conf`.
 
 ## Disabling automatism
 

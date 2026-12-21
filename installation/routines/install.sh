@@ -1,7 +1,10 @@
+#!/usr/bin/env bash
+
 install() {
   clear_c
   customize_options
   clear_c
+  show_install_start_message
   show_slow_hardware_message
   prepare_dependencies
   set_raspi_config
@@ -12,9 +15,10 @@ install() {
   setup_samba
   setup_jukebox_webapp
   setup_kiosk_mode
-  setup_rfid_reader
   optimize_boot_time
   setup_autohotspot
   setup_postinstall
+  # The reader setup can ask for pins or ports, so it runs after the unattended part
+  setup_rfid_reader
   cleanup
 }
