@@ -66,6 +66,9 @@ const SettingsSpotify = () => {
   const [pastedUrl, setPastedUrl] = useState('');
   const [pasteError, setPasteError] = useState(null);
   const [isCompleting, setIsCompleting] = useState(false);
+  // Soloist only appears as a Spotify Connect device once someone selected it
+  // in a Spotify app, so a new connection ends with that reminder.
+  const [isPairing, setIsPairing] = useState(false);
   const pollTimer = useRef(null);
   const popupRef = useRef(null);
 
@@ -134,7 +137,10 @@ const SettingsSpotify = () => {
         if (nextStatus?.connected || (!pasteMode && popup.closed)) {
           window.clearInterval(pollTimer.current);
           closePopup();
-          if (nextStatus?.connected) stopPasting();
+          if (nextStatus?.connected) {
+            stopPasting();
+            setIsPairing(true);
+          }
         }
       }, 1500);
     }
@@ -161,6 +167,7 @@ const SettingsSpotify = () => {
       closePopup();
       stopPasting();
       await loadStatus();
+      setIsPairing(true);
     }
     catch (requestError) {
       setPasteError(t(`settings.spotify.paste.errors.${requestError.code}`, {
@@ -359,6 +366,36 @@ const SettingsSpotify = () => {
             </Button>
           </DialogActions>
         </form>
+      </Dialog>
+      <Dialog
+        aria-labelledby="spotify-pair-title"
+        fullWidth
+        maxWidth="sm"
+        onClose={() => setIsPairing(false)}
+        open={isPairing}
+      >
+        <DialogTitle id="spotify-pair-title">
+          {t('settings.spotify.pair.title')}
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText component="div">
+            {t('settings.spotify.pair.intro')}
+            <ol>
+              <li>{t('settings.spotify.pair.step-app')}</li>
+              <li>
+                {t('settings.spotify.pair.step-device', {
+                  device: status?.device_name || 'Phoniebox',
+                })}
+              </li>
+              <li>{t('settings.spotify.pair.step-done')}</li>
+            </ol>
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setIsPairing(false)} variant="contained">
+            {t('settings.spotify.pair.done')}
+          </Button>
+        </DialogActions>
       </Dialog>
     </Card>
   );

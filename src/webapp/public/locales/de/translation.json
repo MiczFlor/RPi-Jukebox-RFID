@@ -355,6 +355,14 @@
           "invalid_oauth_state": "Diese Anmeldung ist abgelaufen oder wurde schon verwendet. Wähle Verbinden, um es erneut zu versuchen."
         }
       },
+      "pair": {
+        "title": "Phoniebox mit Spotify koppeln",
+        "intro": "Spotify ist verbunden. Damit die Phoniebox Spotify abspielen kann, koppelst du sie einmal:",
+        "step-app": "Öffne die Spotify-App auf einem Handy oder Computer im selben Netzwerk, angemeldet mit demselben Spotify-Premium-Konto.",
+        "step-device": "Starte einen beliebigen Titel, wähle das Gerätesymbol und dann „{{device}}“.",
+        "step-done": "Sobald der Titel auf der Phoniebox spielt, bleibt sie gekoppelt. Spielt sie Spotify schon ab, ist nichts weiter nötig.",
+        "done": "Fertig"
+      },
       "states": {
         "disabled": "Deaktiviert",
         "not-configured": "Nicht konfiguriert",

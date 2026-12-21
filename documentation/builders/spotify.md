@@ -128,6 +128,10 @@ full address from that window's address bar, paste it into the dialog in the
 Web App and select **Finish**. The Phoniebox accepts only an address that
 matches the configured redirect URI and a sign-in it started itself.
 
+Once connected, the Web App reminds you to
+[pair the receiver](#pair-the-receiver) if you have not done so yet. Until
+then, Spotify titles show up in the library but do not play.
+
 ### Verify The Services
 
 ```bash
