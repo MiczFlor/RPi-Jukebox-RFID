@@ -59,8 +59,9 @@ For a new installation, follow the regular
    that play simultaneously, pair and authorize each with its own Premium
    account. Spotify allows one playback session per account.
 
-The installer downloads the ARMv7, ARM64 or x86-64 Linux build directly from
-Spotify, verifies its checksum and enables the `soloist` user service. On
+The installer downloads the current ARMv7, ARM64 or x86-64 Linux build directly
+from Spotify, logs its version and SHA-256 and enables the `soloist` user
+service. On
 ARMv6 the installer skips Spotify and continues installing the other players.
 
 ### Migrate an existing Spotify installation
@@ -332,15 +333,14 @@ On Docker Desktop check the default audio output on the host running Soloist.
 ## Updating Soloist
 
 Soloist builds expire 90 days after their build date. An expired build exits
-with status 10. To update a Pi, get the project revision with checksums for
-the current Spotify build, then run:
+with status 10. To update a Pi to the current Spotify build, run:
 
 ```bash
 installation/components/install_soloist.sh && systemctl --user restart soloist
 ```
 
-For the Linux Compose profile, rebuild the installer image from the updated
-project and replace the binary in the existing volume:
+For the Linux Compose profile, rebuild the installer image and replace the
+binary in the existing volume:
 
 ```bash
 docker compose --profile spotify build spotify
@@ -348,9 +348,8 @@ docker compose --profile spotify run --rm --entrypoint /usr/local/lib/soloist/in
   docker compose --profile spotify up -d --force-recreate spotify
 ```
 
-The downloader checks each archive against `installation/components/soloist-checksums.sha256`
-before replacing the executable. If Spotify has rotated the archive and the
-checksum differs, the previous binary stays in place. Maintainers can refresh
-the three digests after verifying a new upstream build. See
+The installer prints the version and the SHA-256 of the archive it installs.
+If the download fails or the new build does not start, the previous binary
+stays in place. See
 [Spotify's downloads and updates](https://developer.spotify.com/personal/documentation/soloist/reference/downloads-and-updates)
 for versions, platforms and expiry.
