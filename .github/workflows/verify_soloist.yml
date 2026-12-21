@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-      - name: Verify the official archive and run the receiver CLI
+      - name: Install the current Spotify build and run the receiver CLI
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
