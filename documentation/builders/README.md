@@ -15,6 +15,7 @@
 * [GPIO Recipes](./gpio.md)
 * [Card Database](./card-database.md)
   * [RFID Cards synchronisation](./components/synchronisation/rfidcards.md)
+* [Kid Recordings](./recordings.md)
 * [Auto Hotspot](./autohotspot.md)
 * File Management
   * [Network share / Samba](./samba.md)

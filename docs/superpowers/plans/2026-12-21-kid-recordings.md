@@ -23,7 +23,7 @@
 ## File map
 
 | File | Responsibility |
-|---|---|
+| --- | --- |
 | `src/jukebox/components/player/__init__.py` | Add `playback_command_callbacks` |
 | `src/jukebox/components/player/coordinator.py` | Notify callbacks before playback commands; `update`/`update_wait` take a folder |
 | `src/jukebox/components/player/backends/mpd.py` | Folder-scoped `update`/`update_wait` |
@@ -54,6 +54,7 @@
 ### Task 1: Player playback-command callbacks and folder-scoped rescans
 
 **Files:**
+
 - Modify: `src/jukebox/components/player/__init__.py`
 - Modify: `src/jukebox/components/player/coordinator.py`
 - Modify: `src/jukebox/components/player/backends/mpd.py:327-337`
@@ -452,6 +453,7 @@ now accept a folder, so a single library folder can be rescanned."
 ### Task 2: RFID reader card claim hook
 
 **Files:**
+
 - Modify: `src/jukebox/components/rfid/reader/__init__.py`
 - Test: `test/rfid/test_reader_claim.py`
 
@@ -655,6 +657,7 @@ cards and to block other cards while it is active."
 ### Task 3: Idle shutdown counts recorder activity
 
 **Files:**
+
 - Modify: `src/jukebox/components/timers/idle_shutdown_timer.py`
 - Test: `test/timers/test_idle_shutdown_timer.py`
 
@@ -768,9 +771,11 @@ recorder plugin counts as inactive."
 ```
 
 ---
+
 ### Task 4: Recorder state machine
 
 **Files:**
+
 - Create: `src/jukebox/components/recorder/__init__.py`
 - Create: `src/jukebox/components/recorder/state.py`
 - Test: `test/recorder/test_state.py`
@@ -1381,6 +1386,7 @@ behaviour tables of the spec are tested without hardware or threads."
 ### Task 5: Recorder aliases and card classification
 
 **Files:**
+
 - Modify: `src/jukebox/components/rpc_command_alias.py`
 - Create: `src/jukebox/components/recorder/cardkinds.py`
 - Test: `test/recorder/test_cardkinds.py`
@@ -1600,6 +1606,7 @@ card is a Record or Eraser card, a recording, free, or anything else."
 ### Task 6: Capture with arecord
 
 **Files:**
+
 - Create: `src/jukebox/components/recorder/capture.py`
 - Create: `test/recorder/fake_arecord.py`
 - Test: `test/recorder/test_capture.py`
@@ -1892,6 +1899,7 @@ limit and failures are reported; explicit stops are not."
 ### Task 7: Recording storage
 
 **Files:**
+
 - Create: `src/jukebox/components/recorder/storage.py`
 - Test: `test/recorder/test_storage.py`
 
@@ -2418,6 +2426,7 @@ other paths."
 ### Task 8: Feedback, default sounds and speech
 
 **Files:**
+
 - Create: `src/jukebox/components/recorder/feedback.py`
 - Create: `tools/generate_recorder_sounds.py`
 - Create: `resources/audio/recorder/*.wav` (generated)
@@ -2689,9 +2698,11 @@ now returns the espeak process for that."
 ```
 
 ---
+
 ### Task 9: Recorder service
 
 **Files:**
+
 - Create: `src/jukebox/components/recorder/service.py`
 - Test: `test/recorder/test_service.py`
 
@@ -3591,6 +3602,7 @@ plugin lock. Sessions survive power loss and are saved on shutdown."
 ### Task 10: Plugin entry point and default configuration
 
 **Files:**
+
 - Create: `src/jukebox/components/recorder/plugin.py`
 - Modify: `resources/default-settings/jukebox.default.yaml`
 - Test: `test/recorder/test_plugin.py`
@@ -4013,9 +4025,11 @@ exposes the RPC functions for cards, buttons and the Web App."
 ```
 
 ---
+
 ### Task 11: Web App commands, subscriptions and recording helpers
 
 **Files:**
+
 - Modify: `src/webapp/src/commands/index.js`
 - Modify: `src/webapp/src/config.js`
 - Create: `src/webapp/src/components/Recordings/utils.js`
@@ -4313,6 +4327,7 @@ database changes, and offers recording and recorder card actions."
 ### Task 12: Recording cards on the Cards page
 
 **Files:**
+
 - Modify: `src/webapp/src/components/Cards/overview.jsx`
 - Modify: `src/webapp/src/components/Cards/list.jsx`
 - Modify: `src/webapp/src/components/Cards/controls/controls-selector.jsx`
@@ -4851,6 +4866,7 @@ cards in the card editor."
 ### Task 13: Recordings section
 
 **Files:**
+
 - Create: `src/webapp/src/components/Recordings/index.jsx`
 - Create: `src/webapp/src/components/Recordings/overview.jsx`
 - Create: `src/webapp/src/components/Recordings/list.jsx`
@@ -5586,6 +5602,7 @@ recording from here."
 ### Task 14: Translations
 
 **Files:**
+
 - Modify: `src/webapp/public/locales/en/translation.json`
 - Modify: `src/webapp/public/locales/de/translation.json`
 
@@ -5796,9 +5813,11 @@ and the recorder card actions."
 ```
 
 ---
+
 ### Task 15: Documentation
 
 **Files:**
+
 - Create: `documentation/builders/recordings.md`
 - Modify: `documentation/builders/README.md`
 - Modify: `documentation/builders/card-database.md`
@@ -5906,7 +5925,7 @@ If you delete a recording folder through the Library, its cards become free agai
 The recorder is configured in the `recorder` section of `shared/settings/jukebox.yaml`. See [Configuring Phoniebox](./configuration.md).
 
 | Setting | Default | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `enable` | `true` | Load the recorder |
 | `device` | `default` | ALSA capture device for `arecord` |
 | `sample_rate` | `22050` | Sample rate in Hz (mono, 16 bit) |
@@ -5971,10 +5990,10 @@ A `play_recording` card whose recording folder no longer exists counts as free, 
 
 In `docs/superpowers/specs/2026-12-21-kid-recordings-design.md`:
 
-* Replace `` - `documentation/builders/card-database.md` and `rpc-commands.md`: new
+- Replace `` - `documentation/builders/card-database.md` and `rpc-commands.md`: new
   aliases. `` with `` - `documentation/builders/card-database.md`: new aliases. ``
   (`rpc-commands.md` has no alias list).
-* In the RPC table, replace `` `{state, card_id, elapsed_sec, max_duration_sec}` `` with
+- In the RPC table, replace `` `{state, card_id, elapsed_sec, max_duration_sec}` `` with
   `` `{enabled, state, card_id, elapsed_sec, max_duration_sec}` ``.
 
 - [ ] **Step 4: Lint the documentation**

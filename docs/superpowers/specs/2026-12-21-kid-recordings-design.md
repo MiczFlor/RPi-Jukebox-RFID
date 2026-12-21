@@ -47,7 +47,7 @@ Erase: tap the Eraser card, tap the recording card, tap it again to confirm.
 For every tap, the recorder classifies the card from its database entry:
 
 | Kind | Definition |
-|---|---|
+| --- | --- |
 | `record` | Entry with alias `recorder_start` |
 | `eraser` | Entry with alias `recorder_erase` |
 | `recording` | Entry with alias `play_recording` whose folder exists in the library |
@@ -71,7 +71,7 @@ is `block` (default) or `interrupt`.
 ### Arming
 
 | State | Input | Result |
-|---|---|---|
+| --- | --- | --- |
 | `IDLE` | Record card | Pre-checks (see Error handling). Pause the player if it is playing. Enter `ARMED`, sound `armed`, start arm timer (`arm_timeout_sec`). |
 | `IDLE` | Eraser card | Enter `ERASE_ARMED`, sound `erase_armed`, start arm timer. |
 | `ARMED` | Arm timer expires | `IDLE`, sound `cancelled`. |
@@ -84,7 +84,7 @@ is `block` (default) or `interrupt`.
 ### Recording
 
 | State | Input | Result |
-|---|---|---|
+| --- | --- | --- |
 | `RECORDING` | Same card, less than `min_stop_after_sec` after start | Ignored (guards against double reads). |
 | `RECORDING` / `PAUSED` | Same card | Stop capture, enter `SAVING`, finalize, sound `saved`, `IDLE`. |
 | `RECORDING` | Record card | Stop capture, enter `PAUSED`, sound `paused`, start pause timer (`pause_timeout_sec`). |
@@ -103,7 +103,7 @@ ends up in the recording. This is accepted.
 ### Erasing
 
 | State | Input | Result |
-|---|---|---|
+| --- | --- | --- |
 | `ERASE_ARMED` | Arm timer expires | `IDLE`, sound `cancelled`. |
 | `ERASE_ARMED` | Eraser card | `IDLE`, sound `cancelled`. |
 | `ERASE_ARMED` | Record card | Switch to `ARMED` (same as Record card in `IDLE`). |
@@ -117,7 +117,7 @@ ends up in the recording. This is accepted.
 ### Playing
 
 | State | Input | Result |
-|---|---|---|
+| --- | --- | --- |
 | `IDLE` | `recording` card | `play_recording(folder)` calls `player.ctrl.play_card(folder)`. Resume and second-swipe work as for music. |
 | `IDLE` | `play_recording` card with a missing folder | Sound `error`, logged. The entry is kept. |
 
@@ -128,7 +128,7 @@ then runs as requested. This covers GPIO buttons, Bluetooth headset buttons,
 the Web App, RPC clients, and timers such as stop-player.
 
 | State | Result |
-|---|---|
+| --- | --- |
 | `ARMED`, `ERASE_ARMED`, `ERASE_CONFIRM` | `IDLE`, no sound. |
 | `RECORDING`, `PAUSED` | Stop capture synchronously, finalize silently in the background (discard if shorter than `min_duration_sec`). |
 | `SAVING`, `IDLE` | No effect. |
@@ -166,7 +166,7 @@ Loaded as `recorder` in `modules.named`, after `player`, `cards`, `rfid`,
 and `jingle`.
 
 | File | Responsibility |
-|---|---|
+| --- | --- |
 | `state.py` | Pure state machine. Inputs: classified card taps, timer expiry, capture exit, playback-command notifications. Outputs: a list of effects (start/stop capture, play sound, finalize, trash, run card action or not). No I/O, fully unit-testable. |
 | `capture.py` | `Capture` class wrapping `arecord`. Start, stop (SIGINT and wait), and process-exit detection. |
 | `storage.py` | Work directory, finalize (raw to WAV), recovery, move into the library, trash, restore, purge, listing with metadata. |
@@ -217,7 +217,7 @@ the recorder plugin is not loaded, it reports no activity.
 Added to `src/jukebox/components/rpc_command_alias.py`:
 
 | Alias | Target | Notes |
-|---|---|---|
+| --- | --- | --- |
 | `recorder_start` | `recorder.arm_record` | `ignore_card_removal_action: True` |
 | `recorder_erase` | `recorder.arm_erase` | `ignore_card_removal_action: True` |
 | `play_recording` | `recorder.play_recording` | One arg: library folder |
@@ -243,7 +243,7 @@ The commented-out v2 recording stubs in that file are removed.
 Paths are relative to `src/jukebox`, following the existing config rule.
 
 | What | Location |
-|---|---|
+| --- | --- |
 | Recordings (in the MPD library) | `<music_library>/<library_folder>/<id>/recording.wav`. Default `library_folder` is `Recordings`. |
 | Work directory | `../../shared/recordings/work/<id>/` with `audio.raw` and `session.json` (`card_id`, `started_at`) |
 | Trash | `../../shared/recordings/trash/<id>/recording.wav` plus `trash.json` (`trashed_at`, `card_ids`) |
@@ -349,12 +349,12 @@ clear error.
 ## RPC API (`recorder` plugin)
 
 | Method | Purpose |
-|---|---|
+| --- | --- |
 | `arm_record()` | Record card action. |
 | `arm_erase()` | Eraser card action. |
 | `cancel()` | Cancel any session. An active recording is saved by the normal rules. |
 | `play_recording(folder)` | Play a recording through `player.ctrl.play_card`. Used by cards and the Web App. |
-| `get_state()` | `{state, card_id, elapsed_sec, max_duration_sec}` |
+| `get_state()` | `{enabled, state, card_id, elapsed_sec, max_duration_sec}` |
 | `list_recordings()` | List of `{id, folder, created, duration_sec, card_ids, status, trashed_at, purge_at}`. `status` is `assigned`, `unassigned`, or `trash`. `folder` is `null` for trash. Newest first. |
 | `delete_recording(id)` | Move to trash, free all its cards. |
 | `restore_recording(id)` | Restore from trash as unassigned. |
@@ -424,7 +424,7 @@ New strings in `public/locales/en/translation.json` and
 ## Error handling
 
 | Situation | Behaviour |
-|---|---|
+| --- | --- |
 | No capture device (`arecord -l` lists none and `device` is `default`) | Sound `error` on Record card, stay `IDLE`, logged. |
 | Free space below `min_free_space_mb` | Sound `error` on Record card, stay `IDLE`, logged. |
 | `arecord` fails to start | Sound `error`, `IDLE`. |
@@ -468,5 +468,4 @@ Web App (Vitest and Testing Library):
 - `documentation/builders/recordings.md`: hardware (USB microphone),
   setting up Record and Eraser cards, kid flows, configuration, trash and
   Samba access.
-- `documentation/builders/card-database.md` and `rpc-commands.md`: new
-  aliases.
+- `documentation/builders/card-database.md`: new aliases.
