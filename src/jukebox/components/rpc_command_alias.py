@@ -148,6 +148,23 @@ cmd_alias_definitions = {
         'method': 'sync_change_on_rfid_scan',
         'title': "Change activation of 'on RFID scan'",
         'ignore_card_removal_action': True},
+    # RECORDER
+    'recorder_start': {
+        'package': 'recorder',
+        'plugin': 'arm_record',
+        'title': 'Record card: arm the recorder, then tap a free card to record onto it',
+        'note': 'Tap again to cancel. While recording, tap to pause or resume',
+        'ignore_card_removal_action': True},
+    'recorder_erase': {
+        'package': 'recorder',
+        'plugin': 'arm_erase',
+        'title': 'Eraser card: tap a recording card, then tap it again to erase it',
+        'ignore_card_removal_action': True},
+    'play_recording': {
+        'package': 'recorder',
+        'plugin': 'play_recording',
+        'title': 'Play a recording made on the Phoniebox',
+        'note': 'Written by the recorder. The argument is the recording folder in the music library'},
 }
 
 # TODO: Transfer RFID command from v2.3...
@@ -188,18 +205,6 @@ cmd_alias_definitions = {
 # TOGGLEWIFI="%TOGGLEWIFI%"
 # ### Read out the Wifi IP over the Phoniebox speakers
 # CMDREADWIFIIP="%CMDREADWIFIIP%"
-#
-# ## Recording audio commands
-# ### Start recording for 10 sec. duration
-# RECORDSTART10="%RECORDSTART10%"
-# ### Start recording for 60 sec. duration
-# RECORDSTART60="%RECORDSTART60%"
-# ### Start recording for 600 sec. duration
-# RECORDSTART600="%RECORDSTART600%"
-# ### Stop recording
-# RECORDSTOP="%RECORDSTOP%"
-# ### Replay latest recording
-# RECORDPLAYBACKLATEST="%RECORDPLAYBACKLATEST%"
 #
 #
 # ### Switch between primary/secondary audio iFace --> this seems highly dodgy. Only changes iFace in global config, not mpd!
