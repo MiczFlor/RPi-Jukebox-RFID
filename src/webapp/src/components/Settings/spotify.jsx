@@ -9,11 +9,17 @@ import {
   CardContent,
   CardHeader,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   Divider,
   IconButton,
   List,
   ListItem,
   ListItemText,
+  TextField,
   Tooltip,
   ToggleButton,
   ToggleButtonGroup,
@@ -25,12 +31,29 @@ import LinkOffIcon from '@mui/icons-material/LinkOff';
 import RefreshIcon from '@mui/icons-material/Refresh';
 
 import {
+  completeSpotifyAuthorization,
   disconnectSpotify,
   getSpotifyLibrary,
   getSpotifyStatus,
   setSpotifyLibraryMode,
   startSpotifyAuthorization,
 } from '../../utils/spotify-api';
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', 'localhost']);
+
+// Spotify only allows plain HTTP redirects to loopback addresses. When the
+// redirect points at a loopback address this browser does not serve the Web App
+// from, Spotify's redirect cannot reach the Phoniebox, so the user pastes the
+// address of the page it lands on instead.
+const needsPastedRedirect = (redirectUri, origin = window.location.origin) => {
+  try {
+    const url = new URL(redirectUri);
+    return LOOPBACK_HOSTS.has(url.hostname) && url.origin !== origin;
+  }
+  catch {
+    return false;
+  }
+};
 
 const SettingsSpotify = () => {
   const { t } = useTranslation();
@@ -39,7 +62,12 @@ const SettingsSpotify = () => {
   const [error, setError] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isUpdatingLibrary, setIsUpdatingLibrary] = useState(false);
+  const [isPasting, setIsPasting] = useState(false);
+  const [pastedUrl, setPastedUrl] = useState('');
+  const [pasteError, setPasteError] = useState(null);
+  const [isCompleting, setIsCompleting] = useState(false);
   const pollTimer = useRef(null);
+  const popupRef = useRef(null);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -66,6 +94,18 @@ const SettingsSpotify = () => {
     return () => window.clearInterval(pollTimer.current);
   }, [loadStatus]);
 
+  const closePopup = () => {
+    const popup = popupRef.current;
+    popupRef.current = null;
+    if (popup && !popup.closed) popup.close();
+  };
+
+  const stopPasting = () => {
+    setIsPasting(false);
+    setPastedUrl('');
+    setPasteError(null);
+  };
+
   const connect = async () => {
     const popup = window.open(
       '',
@@ -76,25 +116,59 @@ const SettingsSpotify = () => {
       setError(t('settings.spotify.popup-blocked'));
       return;
     }
+    popupRef.current = popup;
+
+    // The user may close the Spotify window after copying its address, so a
+    // closed window only ends the wait when nothing needs to be pasted.
+    const pasteMode = needsPastedRedirect(status?.redirect_uri);
 
     setIsLoading(true);
     try {
       const { authorization_url } = await startSpotifyAuthorization();
       popup.location.href = authorization_url;
+      if (pasteMode) setIsPasting(true);
 
       window.clearInterval(pollTimer.current);
       pollTimer.current = window.setInterval(async () => {
         const nextStatus = await loadStatus();
-        if (nextStatus?.connected || popup.closed) {
+        if (nextStatus?.connected || (!pasteMode && popup.closed)) {
           window.clearInterval(pollTimer.current);
-          if (!popup.closed) popup.close();
+          closePopup();
+          if (nextStatus?.connected) stopPasting();
         }
       }, 1500);
     }
     catch (requestError) {
-      popup.close();
+      closePopup();
       setError(requestError.message);
       setIsLoading(false);
+    }
+  };
+
+  const cancelPasting = () => {
+    window.clearInterval(pollTimer.current);
+    closePopup();
+    stopPasting();
+    setIsLoading(false);
+  };
+
+  const completePasting = async (event) => {
+    event.preventDefault();
+    setIsCompleting(true);
+    try {
+      await completeSpotifyAuthorization(pastedUrl.trim());
+      window.clearInterval(pollTimer.current);
+      closePopup();
+      stopPasting();
+      await loadStatus();
+    }
+    catch (requestError) {
+      setPasteError(t(`settings.spotify.paste.errors.${requestError.code}`, {
+        defaultValue: requestError.message,
+      }));
+    }
+    finally {
+      setIsCompleting(false);
     }
   };
 
@@ -236,8 +310,59 @@ const SettingsSpotify = () => {
           )
         }
       </CardActions>
+      <Dialog
+        aria-labelledby="spotify-paste-title"
+        fullWidth
+        maxWidth="sm"
+        onClose={isCompleting ? undefined : cancelPasting}
+        open={isPasting}
+      >
+        <form noValidate onSubmit={completePasting}>
+          <DialogTitle id="spotify-paste-title">
+            {t('settings.spotify.paste.title')}
+          </DialogTitle>
+          <DialogContent>
+            <DialogContentText component="div">
+              {t('settings.spotify.paste.intro')}
+              <ol>
+                <li>{t('settings.spotify.paste.step-sign-in')}</li>
+                <li>{t('settings.spotify.paste.step-unreachable')}</li>
+                <li>{t('settings.spotify.paste.step-copy')}</li>
+              </ol>
+            </DialogContentText>
+            <TextField
+              autoComplete="off"
+              autoFocus
+              error={Boolean(pasteError)}
+              fullWidth
+              helperText={pasteError}
+              label={t('settings.spotify.paste.field')}
+              onChange={(event) => {
+                setPastedUrl(event.target.value);
+                setPasteError(null);
+              }}
+              placeholder={status?.redirect_uri ? `${status.redirect_uri}?code=…` : undefined}
+              slotProps={{ htmlInput: { spellCheck: false } }}
+              value={pastedUrl}
+            />
+          </DialogContent>
+          <DialogActions>
+            <Button disabled={isCompleting} onClick={cancelPasting}>
+              {t('general.buttons.cancel')}
+            </Button>
+            <Button
+              disabled={isCompleting || !pastedUrl.trim()}
+              type="submit"
+              variant="contained"
+            >
+              {t('settings.spotify.paste.submit')}
+            </Button>
+          </DialogActions>
+        </form>
+      </Dialog>
     </Card>
   );
 };
 
+export { needsPastedRedirect };
 export default SettingsSpotify;

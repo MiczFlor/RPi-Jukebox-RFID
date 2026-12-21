@@ -34,30 +34,26 @@ fi
 source "${REPOSITORY_ROOT}/installation/includes/01_default_config.sh"
 [[ "${ENABLE_SAMBA}" == false ]]
 
-clear_c() {
-    :
-}
-
-print_c() {
-    :
-}
-
 log() {
     :
 }
 
-source "${REPOSITORY_ROOT}/installation/routines/customize_options.sh"
+exit_on_error() {
+    echo "$1" >&2
+    exit 1
+}
 
-ENABLE_SAMBA=true
-_option_samba <<< ''
-[[ "${ENABLE_SAMBA}" == false ]]
+source "${REPOSITORY_ROOT}/installation/includes/06_answer_file.sh"
 
-ENABLE_SAMBA=false
-_option_samba <<< 'y'
+ANSWER_FILE="$(mktemp)"
+trap 'rm -f "${ANSWER_FILE}"' EXIT
+
+echo 'ENABLE_SAMBA=true' > "${ANSWER_FILE}"
+load_answer_file "${ANSWER_FILE}"
 [[ "${ENABLE_SAMBA}" == true ]]
 
-ENABLE_SAMBA=true
-_option_samba <<< 'n'
+echo 'ENABLE_SAMBA=false' > "${ANSWER_FILE}"
+load_answer_file "${ANSWER_FILE}"
 [[ "${ENABLE_SAMBA}" == false ]]
 
 echo "Library file-management configuration tests passed"

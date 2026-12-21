@@ -13,6 +13,10 @@ logger = logging.getLogger()
 NO_RFID_READER = 'No RFID Reader'
 
 
+class UnknownReaderError(ValueError):
+    """The requested reader module does not exist"""
+
+
 def reader_install_dependencies(reader_path: str, dependency_install: str) -> None:
     """
     Install dependencies for the selected reader module
@@ -116,7 +120,7 @@ def _get_reader_descriptions(reader_dirs: list[str]) -> dict[str, tuple[str, str
     return reader_descriptions
 
 
-def query_user_for_reader(dependency_install='query') -> dict:
+def query_user_for_reader(dependency_install='query', reader=None) -> dict:
     """
     Ask the user to select a RFID reader and prompt for the reader's configuration
 
@@ -144,6 +148,9 @@ def query_user_for_reader(dependency_install='query') -> dict:
                                    'query': query user (default)
                                    'auto': automatically
                                    'no': don't install dependencies
+    :parameter reader: name of a reader module to set up without showing the list of readers.
+                       Only this reader is configured.
+    :raises UnknownReaderError: if there is no reader module with the given name
     :return: nested dict with entire configuration that can be read into ConfigParser
     :rtype: dict as {section: {parameter: value}}
     """
@@ -164,6 +171,10 @@ def query_user_for_reader(dependency_install='query') -> dict:
 
     logger.debug(f"reader_dirs = {reader_dirs}")
 
+    if reader is not None and (reader == NO_RFID_READER or reader not in reader_dirs):
+        raise UnknownReaderError(f"Unknown reader module '{reader}'. "
+                                 f"Choose one of: {', '.join(reader_dirs[1:])}")
+
     reader_descriptions = _get_reader_descriptions(reader_dirs)
 
     # Prepare the configuration collector with the base values
@@ -172,17 +183,20 @@ def query_user_for_reader(dependency_install='query') -> dict:
     # Ask the user to configure new RFID readers until he has enough of it
     reader_select_name = []
     while True:
-        # List all modules and query user
-        print("Choose Reader Module from list:\n")
-        for idx, (des, mod) in enumerate(reader_descriptions.values()):
-            print(f" {Colors.lightgreen}{idx:2d}{Colors.reset}: {Colors.lightcyan}{Colors.bold}{des:40s}{Colors.reset} "
-                  f"(Module: {mod})")
-        print("")
-        reader_id = pyil.input_int("Reader module number?", min=0, max=len(reader_descriptions) - 1,
-                                   prompt_color=Colors.lightgreen, prompt_hint=True)
+        if reader is None:
+            # List all modules and query user
+            print("Choose Reader Module from list:\n")
+            for idx, (des, mod) in enumerate(reader_descriptions.values()):
+                print(f" {Colors.lightgreen}{idx:2d}{Colors.reset}: {Colors.lightcyan}{Colors.bold}{des:40s}"
+                      f"{Colors.reset} (Module: {mod})")
+            print("")
+            reader_id = pyil.input_int("Reader module number?", min=0, max=len(reader_descriptions) - 1,
+                                       prompt_color=Colors.lightgreen, prompt_hint=True)
 
-        # The (short) name of the selected reader module, which is identical to the directory name
-        reader_selected = list(reader_descriptions.keys())[reader_id]
+            # The (short) name of the selected reader module, which is identical to the directory name
+            reader_selected = list(reader_descriptions.keys())[reader_id]
+        else:
+            reader_selected = reader
         print(f"Reader selected: '{reader_selected}'")
         if reader_selected == NO_RFID_READER:
             logger.debug(f"Entry '{NO_RFID_READER}' selected. skip")
@@ -231,8 +245,8 @@ def query_user_for_reader(dependency_install='query') -> dict:
                                                                                           'card_removal_action':
                                                                                               {'alias': 'pause'}}}
 
-        if not pyil.input_yesno("\nDo you want to add another RFID reader? ", blank=False,
-                                prompt_color=Colors.lightgreen, prompt_hint=True):
+        if reader is not None or not pyil.input_yesno("\nDo you want to add another RFID reader? ", blank=False,
+                                                      prompt_color=Colors.lightgreen, prompt_hint=True):
             break
 
     print("\n\nIf you want to configure a Buzzer or LED for detected card swipes\n"

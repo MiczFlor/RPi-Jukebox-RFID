@@ -125,6 +125,39 @@ assert_attempts \
     "${UPSTREAM_RELEASE_URL}"
 [[ ! -e "${INSTALLATION_PATH}/src/webapp/build" ]]
 
+# A provided bundle of the installed commit replaces every download.
+mkdir -p "${TEST_ROOT}/artifact"
+cp "${TEST_ROOT}/fixture.tar.gz" "${TEST_ROOT}/artifact/${BUNDLE_NAME}"
+WEBAPP_BUNDLE_FILE="${TEST_ROOT}/artifact/${BUNDLE_NAME}"
+reset_download "${SOURCE_DEVELOPMENT_URL}"
+_jukebox_webapp_download
+[[ -z "${ATTEMPTED_URLS[*]-}" ]]
+[[ -f "${INSTALLATION_PATH}/src/webapp/build/index.html" ]]
+[[ -f "${WEBAPP_BUNDLE_FILE}" ]]
+
+# A provided bundle that cannot be the installed commit's fails explicitly.
+cp "${TEST_ROOT}/fixture.tar.gz" "${TEST_ROOT}/artifact/webapp-build-deadbeef00.tar.gz"
+for WEBAPP_BUNDLE_FILE in \
+    "${TEST_ROOT}/artifact/webapp-build-deadbeef00.tar.gz" \
+    "artifact/${BUNDLE_NAME}" \
+    "${TEST_ROOT}/missing/${BUNDLE_NAME}"; do
+    reset_download "${SOURCE_DEVELOPMENT_URL}"
+    if provided_output=$(_jukebox_webapp_download 2>&1); then
+        echo "Unusable WEBAPP_BUNDLE_FILE was accepted: ${WEBAPP_BUNDLE_FILE}" >&2
+        exit 1
+    fi
+    [[ "${provided_output}" == *"WEBAPP_BUNDLE_FILE"* ]]
+    [[ "${provided_output}" != *"Using Web App bundle"* ]]
+    [[ ! -e "${INSTALLATION_PATH}/src/webapp/build" ]]
+done
+WEBAPP_BUNDLE_FILE="${TEST_ROOT}/artifact/webapp-build-deadbeef00.tar.gz"
+if mismatch_output=$(_jukebox_webapp_download 2>&1); then
+    exit 1
+fi
+[[ "${mismatch_output}" == *"Expected ${BUNDLE_NAME}, got webapp-build-deadbeef00.tar.gz."* ]]
+unset WEBAPP_BUNDLE_FILE
+reset_download "${MISMATCHED_URL}"
+
 _jukebox_webapp_register_as_system_service_with_nginx() {
     :
 }

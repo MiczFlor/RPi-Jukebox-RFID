@@ -35,36 +35,77 @@ def run(path, commands, *args, **env):
     )
 
 
-@pytest.mark.parametrize(('debian_arch', 'archive_arch'), [
-    ('armhf', 'arm32'), ('arm64', 'arm64'), ('amd64', 'x86_64'),
-])
-def test_verified_archive_installs_atomically(tmp_path, commands, debian_arch, archive_arch):
-    installer = tmp_path / 'install_soloist.sh'
-    shutil.copy(COMPONENTS / installer.name, installer)
-    archive = tmp_path / f'soloist_release_{archive_arch}.tar.gz'
-    contents = b'#!/bin/sh\ntest "$1" = --version\n'
-    with tarfile.open(archive, 'w:gz') as bundle:
-        member = tarfile.TarInfo('soloist')
+SOLOIST = b'#!/bin/sh\ntest "$1" = --version\necho "Soloist %s"\n'
+
+
+def soloist_archive(path, contents=SOLOIST % b'2.0.0.41', name='soloist'):
+    with tarfile.open(path, 'w:gz') as bundle:
+        member = tarfile.TarInfo(name)
         member.mode, member.size = 0o755, len(contents)
         bundle.addfile(member, io.BytesIO(contents))
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    (tmp_path / 'soloist-checksums.sha256').write_text(f'{digest}  {archive.name}\n')
-    script(commands / 'dpkg', f'echo {debian_arch}')
+    return contents
+
+
+@pytest.fixture
+def installer(tmp_path, commands):
+    path = tmp_path / 'install_soloist.sh'
+    shutil.copy(COMPONENTS / path.name, path)
     script(commands / 'uname', 'echo aarch64')  # A 64-bit kernel can run armhf userspace.
     script(commands / 'wget', '''
 for url do :; done
 test "$url" = "https://soloist-builds.spotifycdn.com/${FIXTURE##*/}"
 cp "$FIXTURE" "${url##*/}"
 ''')
+    return path
+
+
+@pytest.mark.parametrize(('debian_arch', 'archive_arch'), [
+    ('armhf', 'arm32'), ('arm64', 'arm64'), ('amd64', 'x86_64'),
+])
+def test_current_build_installs_and_updates(tmp_path, commands, installer, debian_arch, archive_arch):
+    script(commands / 'dpkg', f'echo {debian_arch}')
+    archive = tmp_path / f'soloist_release_{archive_arch}.tar.gz'
+    contents = soloist_archive(archive)
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 
     result = run(installer, commands, FIXTURE=str(archive))
     assert result.returncode == 0, result.stderr
+    assert f'Installing Soloist 2.0.0.41 from {archive.name} (SHA-256 {digest})' in result.stdout
     binary = tmp_path / BINARY
     assert binary.read_bytes() == contents
 
-    archive.write_bytes(b'changed download')
-    assert run(installer, commands, FIXTURE=str(archive)).returncode != 0
-    assert binary.read_bytes() == contents
+    newer = soloist_archive(archive, SOLOIST % b'2.0.0.42')
+    result = run(installer, commands, FIXTURE=str(archive))
+    assert result.returncode == 0, result.stderr
+    assert 'Installing Soloist 2.0.0.42' in result.stdout
+    assert binary.read_bytes() == newer
+    assert not list(binary.parent.glob('.install.*'))
+
+
+@pytest.mark.parametrize('download', [
+    'unreachable', 'not an archive', 'without program', 'program is a link', 'program does not start',
+])
+def test_failed_update_keeps_the_installed_build(tmp_path, commands, installer, download):
+    script(commands / 'dpkg', 'echo arm64')
+    archive = tmp_path / 'soloist_release_arm64.tar.gz'
+    if download == 'not an archive':
+        archive.write_bytes(b'<html>Service unavailable</html>')
+    elif download == 'without program':
+        soloist_archive(archive, name='README')
+    elif download == 'program is a link':
+        with tarfile.open(archive, 'w:gz') as bundle:
+            member = tarfile.TarInfo('soloist')
+            member.type, member.linkname = tarfile.SYMTYPE, '/bin/true'
+            bundle.addfile(member)
+    elif download == 'program does not start':
+        soloist_archive(archive, b'#!/bin/sh\nexit 10\n')
+    binary = tmp_path / BINARY
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b'installed build')
+
+    result = run(installer, commands, FIXTURE=str(archive))
+    assert result.returncode != 0
+    assert binary.read_bytes() == b'installed build'
     assert not list(binary.parent.glob('.install.*'))
 
 

@@ -2,7 +2,6 @@
 # Install or update the receiver from Spotify on the device that will run it.
 set -euo pipefail
 
-scripts=$(cd "$(dirname "$0")" && pwd)
 destination="$HOME/.local/opt/spotify-soloist"
 case "$(dpkg --print-architecture)" in
   arm64) arch=arm64 ;;
@@ -16,16 +15,21 @@ case "$(dpkg --print-architecture)" in
   *) echo "No Spotify Soloist build for $(dpkg --print-architecture)." >&2; exit 1 ;;
 esac
 
+# Spotify publishes the current build of each platform under one address and
+# replaces it with every release, so the download relies on HTTPS to Spotify.
 archive="soloist_release_${arch}.tar.gz"
-checksum=$(awk -v name="$archive" '$2 == name {print $1}' "$scripts/soloist-checksums.sha256")
-[[ "$checksum" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing checksum for $archive." >&2; exit 1; }
 
 mkdir -p "$destination"
 stage=$(mktemp -d "$destination/.install.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 cd "$stage"
 wget --no-verbose --https-only --timeout=30 --tries=3 -O "$archive" "https://soloist-builds.spotifycdn.com/$archive"
-echo "$checksum  $archive" | sha256sum --check
 tar -xzf "$archive" soloist
-./soloist --version
+if [[ -L soloist || ! -f soloist ]]; then
+  echo "$archive does not contain the soloist program." >&2
+  exit 1
+fi
+version=$(./soloist --version)
+digest=$(sha256sum "$archive")
+echo "Installing ${version} from ${archive} (SHA-256 ${digest%% *})"
 mv -f soloist "$destination/soloist"

@@ -8,7 +8,7 @@ ARG UID=1000
 RUN useradd -m -u "${UID}" -G audio spotify \
     && install -d -m 700 -o spotify -g spotify /home/spotify/.local
 
-COPY installation/components/install_soloist.sh installation/components/soloist-checksums.sha256 /usr/local/lib/soloist/
+COPY installation/components/install_soloist.sh /usr/local/lib/soloist/
 COPY docker/start_soloist.sh /usr/local/bin/start-soloist
 
 USER spotify

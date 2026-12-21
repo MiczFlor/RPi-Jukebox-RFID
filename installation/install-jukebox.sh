@@ -8,7 +8,60 @@
 # you may specify them like this
 # cd; GIT_USER='MiczFlor' GIT_BRANCH='future3/develop' bash <(wget -qO- https://raw.githubusercontent.com/MiczFlor/RPi-Jukebox-RFID/future3/develop/installation/install-jukebox.sh)
 #
+# To install without questions, pass an answer file written by an earlier installation
+# cd; bash <(wget -qO- https://raw.githubusercontent.com/MiczFlor/RPi-Jukebox-RFID/future3/main/installation/install-jukebox.sh) --config ~/phoniebox.conf
+#
+# The installer dialogs use UTF-8 symbols when the terminal supports them
+TERMINAL_LOCALE="${LC_ALL:-${LC_CTYPE:-${LANG:-}}}"
 export LC_ALL=C
+
+ANSWER_FILE=""
+
+_usage() {
+    echo "Usage: install-jukebox.sh [--config FILE]
+
+Without options, the installer asks a few questions in dialogs.
+
+  -c, --config FILE  Install with the answers in FILE and ask no questions.
+                     The installer saves the answers of each run as
+                     ~/INSTALL-<id>.conf next to the installation log.
+  -h, --help         Show this help."
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -c|--config)
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                echo "ERROR: --config needs an answer file." >&2
+                exit 2
+            fi
+            ANSWER_FILE="$2"
+            shift 2
+            ;;
+        -h|--help)
+            _usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: Unknown option '$1'." >&2
+            _usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+if [[ -n "${ANSWER_FILE}" ]]; then
+    if [[ ! -f "${ANSWER_FILE}" || ! -r "${ANSWER_FILE}" ]]; then
+        echo "ERROR: Cannot read the answer file '${ANSWER_FILE}'." >&2
+        exit 2
+    fi
+    # The installer changes directories, so keep an absolute path
+    ANSWER_FILE="$(cd "$(dirname "${ANSWER_FILE}")" && pwd)/$(basename "${ANSWER_FILE}")"
+elif [[ ! -t 0 ]]; then
+    echo "ERROR: The installer needs a terminal to ask its questions.
+Run it in a terminal or pass an answer file with --config FILE." >&2
+    exit 2
+fi
 
 # Set Repo variables if not specified when calling the script
 GIT_USER=${GIT_USER:-"MiczFlor"}
@@ -27,6 +80,7 @@ HOME_PATH=$(getent passwd "$CURRENT_USER" | cut -d: -f6)
 INSTALLATION_PATH="${HOME_PATH}/${GIT_REPO_NAME}"
 INSTALL_ID=$(date +%s)
 INSTALLATION_LOGFILE="${HOME_PATH}/INSTALL-${INSTALL_ID}.log"
+INSTALLATION_ANSWER_FILE="${HOME_PATH}/INSTALL-${INSTALL_ID}.conf"
 
 # Manipulate file descriptor for logging
 _setup_logging(){

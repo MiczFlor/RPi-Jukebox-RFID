@@ -47,6 +47,13 @@ class FakeSpotifyOAuth:
     def complete(self, code, state):
         self.completed.append((code, state))
 
+    def complete_from_redirect(self, redirect_url):
+        from components.player.spotify import SpotifyError
+
+        if 'code=' not in redirect_url:
+            raise SpotifyError('No authorization values.', status=400, code='invalid_redirect_url')
+        self.completed.append(redirect_url)
+
     def disconnect(self):
         self.disconnected = True
 
@@ -270,6 +277,37 @@ class ApiHandlerTest(tornado.testing.AsyncHTTPTestCase):
         )
         assert disconnected.code == 204
         assert self.spotify_service.oauth.disconnected
+
+    def test_spotify_authorization_completes_with_pasted_redirect(self):
+        pasted = 'http://127.0.0.1:3000/api/v1/spotify/oauth/callback?code=c&state=s'
+        completed = self.fetch(
+            '/api/v1/spotify/oauth/complete',
+            method='POST',
+            headers={'Content-Type': 'application/json'},
+            body=json.dumps({'redirect_url': pasted}),
+        )
+        assert completed.code == 200
+        assert json.loads(completed.body)['device_name'] == 'Phoniebox'
+        assert self.spotify_service.oauth.completed == [pasted]
+
+        rejected = self.fetch(
+            '/api/v1/spotify/oauth/complete',
+            method='POST',
+            headers={'Content-Type': 'application/json'},
+            body=json.dumps({'redirect_url': 'http://127.0.0.1:3000/'}),
+        )
+        assert rejected.code == 400
+        assert json.loads(rejected.body)['error']['code'] == 'invalid_redirect_url'
+
+        not_json = self.fetch(
+            '/api/v1/spotify/oauth/complete',
+            method='POST',
+            headers={'Content-Type': 'text/plain'},
+            body=pasted,
+        )
+        assert not_json.code == 400
+        assert json.loads(not_json.body)['error']['code'] == 'invalid_content_type'
+        assert self.spotify_service.oauth.completed == [pasted]
 
     def test_spotify_library_mode_and_curated_items(self):
         initial = self.fetch('/api/v1/spotify/library')
