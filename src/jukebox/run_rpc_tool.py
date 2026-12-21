@@ -16,9 +16,9 @@ The list of available commands is fetched from the running Jukebox service.
 """
 
 import argparse
-import zmq
 import curses
 import curses.ascii
+import urllib.error
 import jukebox.rpc.client as rpc
 
 # Developers note: Scripting at it's dirty end :-)
@@ -99,7 +99,6 @@ def format_welcome(scr):
     except Exception:
         jukebox_version = "unknown"
     scr.addstr(f"Jukebox version: {jukebox_version}\n")
-    scr.addstr(f"Pyzmq version: {zmq.pyzmq_version()}; ZMQ version: {zmq.zmq_version()}\n")
     scr.addstr('-' * 70 + "\n")
 
 
@@ -298,7 +297,7 @@ def main(scr):
             method = sl[2]
         try:
             response = client.enque(sl[0], sl[1], method, args=fargs)
-        except zmq.error.Again:
+        except (urllib.error.URLError, TimeoutError):
             scr.addstr("\n\n" + '-' * 70 + "\n")
             scr.addstr("Could not reach RPC Server. Jukebox running? Correct Port?\n")
             scr.addstr('-' * 70 + "\n\n")
@@ -333,7 +332,7 @@ def runcmd(cmd):
         method = sl[2]
     try:
         response = client.enque(sl[0], sl[1], method, args=fargs)
-    except zmq.error.Again:
+    except (urllib.error.URLError, TimeoutError):
         print("\n\n" + '-' * 70 + "\n")
         print("Could not reach RPC Server. Jukebox running? Correct Port?\n")
         print('-' * 70 + "\n\n")
@@ -346,22 +345,27 @@ def runcmd(cmd):
 
 
 if __name__ == '__main__':
-    default_tcp = 5555
-    url = f"tcp://localhost:{default_tcp}"
+    default_port = 5556
+    url = rpc.DEFAULT_ADDRESS
     argparser = argparse.ArgumentParser(description='The Jukebox RPC command line tool',
                                         epilog=f'Default connection: {url}')
     port_group = argparser.add_mutually_exclusive_group()
     port_group.add_argument("-t", "--tcp",
-                            help=f"Use tcp protocol on PORT [default: {default_tcp}]",
-                            nargs='?', const=default_tcp,
+                            help=f"Connect to the Jukebox API on localhost PORT [default: {default_port}]",
+                            nargs='?', const=default_port,
                             metavar="PORT", default=None)
+    argparser.add_argument("-a", "--address",
+                           help=f"URL of the RPC endpoint [default: {url}]",
+                           metavar="URL", default=None)
     port_group.add_argument("-c", "--command",
                             help="Send command to Jukebox server",
                             default=None)
     args = argparser.parse_args()
 
     if args.tcp is not None:
-        url = f"tcp://localhost:{args.tcp}"
+        url = f"http://localhost:{args.tcp}/api/v1/rpc"
+    if args.address is not None:
+        url = args.address
 
     print(f">>> RPC Client connect on {url}")
 

@@ -8,6 +8,7 @@
 * [run\_register\_rfid\_reader](#run_register_rfid_reader)
 * [run\_jukebox](#run_jukebox)
 * [run\_publicity\_sniffer](#run_publicity_sniffer)
+  * [format\_message](#run_publicity_sniffer.format_message)
 * [\_\_init\_\_](#__init__)
 * [run\_configure\_audio](#run_configure_audio)
 * [misc](#misc)
@@ -318,6 +319,12 @@
   * [ReaderBaseClass](#components.rfid.readerbase.ReaderBaseClass)
 * [jukebox](#jukebox)
 * [jukebox.publishing.server](#jukebox.publishing.server)
+  * [Subscription](#jukebox.publishing.server.Subscription)
+    * [close](#jukebox.publishing.server.Subscription.close)
+  * [subscribe](#jukebox.publishing.server.subscribe)
+  * [unsubscribe](#jukebox.publishing.server.unsubscribe)
+  * [LastValueCache](#jukebox.publishing.server.LastValueCache)
+    * [items](#jukebox.publishing.server.LastValueCache.items)
   * [PublishServer](#jukebox.publishing.server.PublishServer)
     * [run](#jukebox.publishing.server.PublishServer.run)
     * [handle\_message](#jukebox.publishing.server.PublishServer.handle_message)
@@ -329,6 +336,10 @@
     * [resend](#jukebox.publishing.server.Publisher.resend)
     * [close\_server](#jukebox.publishing.server.Publisher.close_server)
 * [jukebox.publishing.subscriber](#jukebox.publishing.subscriber)
+  * [Subscriber](#jukebox.publishing.subscriber.Subscriber)
+    * [\_\_init\_\_](#jukebox.publishing.subscriber.Subscriber.__init__)
+    * [receive](#jukebox.publishing.subscriber.Subscriber.receive)
+    * [close](#jukebox.publishing.subscriber.Subscriber.close)
 * [jukebox.publishing](#jukebox.publishing)
   * [get\_publisher](#jukebox.publishing.get_publisher)
 * [jukebox.version](#jukebox.version)
@@ -421,6 +432,8 @@
     * [get\_state](#jukebox.multitimer.GenericEndlessTimerClass.get_state)
 * [jukebox.api.server](#jukebox.api.server)
   * [EventBroker](#jukebox.api.server.EventBroker)
+  * [JsonErrorHandler](#jukebox.api.server.JsonErrorHandler)
+  * [StreamingJsonHandler](#jukebox.api.server.StreamingJsonHandler)
   * [ApiServer](#jukebox.api.server.ApiServer)
 * [jukebox.api](#jukebox.api)
 * [jukebox.callingback](#jukebox.callingback)
@@ -428,11 +441,9 @@
     * [register](#jukebox.callingback.CallbackHandler.register)
     * [run\_callbacks](#jukebox.callingback.CallbackHandler.run_callbacks)
     * [has\_callbacks](#jukebox.callingback.CallbackHandler.has_callbacks)
-* [jukebox.rpc.server](#jukebox.rpc.server)
-  * [RpcServer](#jukebox.rpc.server.RpcServer)
-    * [\_\_init\_\_](#jukebox.rpc.server.RpcServer.__init__)
-    * [run](#jukebox.rpc.server.RpcServer.run)
 * [jukebox.rpc.client](#jukebox.rpc.client)
+  * [RpcClient](#jukebox.rpc.client.RpcClient)
+    * [\_\_init\_\_](#jukebox.rpc.client.RpcClient.__init__)
 * [jukebox.rpc](#jukebox.rpc)
 * [jukebox.rpc.processor](#jukebox.rpc.processor)
   * [process\_request](#jukebox.rpc.processor.process_request)
@@ -522,6 +533,19 @@ A command line tool that monitors all messages being sent out from the
 
 Jukebox via the publishing interface.  Received messages are printed in the console.
 Mainly used for debugging.
+
+Connects to the WebSocket event API of the Jukebox (``/api/v1/events``).
+
+
+<a id="run_publicity_sniffer.format_message"></a>
+
+#### format\_message
+
+```python
+def format_message(message)
+```
+
+Format an event API message as console line
 
 
 <a id="__init__"></a>
@@ -4569,30 +4593,33 @@ Look at template_new_reader.py for documentation how to integrate a new RFID rea
 
 ## Publishing Server
 
-The common publishing server for the entire Jukebox using ZeroMQ
+The common publishing server for the entire Jukebox: an in-process message bus with last-value caching
 
 ### Structure
 
     +-----------------------+
     |  functional interface |   Publisher
-    |                       |     - functional interface for single Thread
-    |        PUB            |     - sends data to publisher (and thus across threads)
+    |                       |     - functional interface for publishing threads
+    |        send()         |     - queues messages for the PublishServer (never blocks)
     +-----------------------+
               | (1)
               v
     +-----------------------+
-    |        SUB (bind)     |   PublishServer
+    |        inbox          |   PublishServer
     |                       |     - Last Value (LV) Cache
-    |        XPUB (bind)    |     - Subscriber notification and LV resend
+    |     subscriptions     |     - Subscriber notification and LV resend
     +-----------------------+     - independent thread
               | (2)
               v
+    +-----------------------+
+    |   Subscriber / API    |   Subscribers
+    +-----------------------+     - e.g. the WebSocket event API or the MQTT bridge
 
-#### Connection (1): Internal connection
+#### Connection (1): Publisher to PublishServer
 
-Internal connection only - do not use (no, not even inside this App for you own plugins - always bind to the PublishServer)
+Messages are queued for the PublishServer thread. Publishers never block and never execute subscriber code.
 
-    Protocol: Multi-part message
+    Message parts:
 
     Part 1: Topic (in topic tree format)
         E.g. player.status.elapsed
@@ -4602,52 +4629,37 @@ Internal connection only - do not use (no, not even inside this App for you own 
 
     Part 3: Command
         Usually empty, i.e. ``b''``. If not empty the message is treated as command for the PublishServer
-        and the message is not forwarded to the outside. This third part of the message is never forwarded
+        and the message is not forwarded to subscribers. This third part of the message is never forwarded
 
-#### Connection (2): External connection
+#### Connection (2): PublishServer to Subscribers
 
-Upon connection of a new subscriber, the entire current state is resend from cache to ALL subscribers!
+Upon a new subscription, the current state for the subscribed topic tree is resent from cache to ALL subscribers!
 Subscribers must subscribe to topics. Topics are treated as topic trees! Subscribing to a root tree will
-also get you all the branch topics. To get everything, subscribe to ``b''``
+also get you all the branch topics. To get everything, subscribe to ``''``
 
-    Protocol: Multi-part message
+    Message parts delivered to subscribers:
 
-    Part 1: Topic (in topic tree format)
+    Part 1: Topic (in topic tree format, as bytes)
         E.g. player.status.elapsed
 
-    Part 2: Payload or Message in json serialization
+    Part 2: Payload or Message in json serialization (as bytes)
         If empty (i.e. b''), it means the subscriber must delete this key locally (not valid anymore)
 
-### Why? Why?
-
-Check out the [ZeroMQ Documentation](https://zguide.zeromq.org/docs/chapter5)
-for why you need a proxy in a good design.
-
-For use case, we made a few simplifications
+Processes outside the Jukebox subscribe through the WebSocket event API (``/api/v1/events``).
 
 ### Design Rationales
 
-* "If you need [millions of messages per second](https://zguide.zeromq.org/docs/chapter5/`Pros`-and-Cons-of-Pub-Sub)
-  sent to thousands of points,
-  you'll appreciate pub-sub a lot more than if you need a few messages a second sent to a handful of recipients."
-* "lower-volume network with a few dozen subscribers and a limited number of topics, we can use TCP and then
-  the [XSUB and XPUB](https://zguide.zeromq.org/docs/chapter5/`Last`-Value-Caching)"
-* "Let's imagine [our feed has an average of 100,000 100-byte messages a
-  second](https://zguide.zeromq.org/docs/chapter5/`High`-Speed-Subscribers-Black-Box-Pattern) [...].
-  While 100K messages a second is easy for a ZeroMQ application, ..."
+**We have:**
 
-**But we have:**
-
-* few dozen subscribers             --> Check!
+* few subscribers                   --> Check!
 * limited number of topics          --> Check!
 * max ~10 messages per second       --> Check!
 * small common state information    --> Check!
 * only the server updates the state --> Check!
 
-This means, we can use less complex patters than used for these high-speed, high code count, high data rate networks :-)
+This means, we can use simple patterns:
 
-* XPUB / XSUB to detect new subscriber
-* Cache the entire state in the publisher
+* Cache the entire state in the PublishServer
 * Re-send the entire state on-demand (and then even to every subscriber)
 * Using the same channel: sends state to every subscriber
 
@@ -4657,12 +4669,12 @@ This means, we can use less complex patters than used for these high-speed, high
 * Server crash etc: No special handling necessary, we are simple
   and don't need recovery in this case. Server will publish initial state
   after re-start
-* Subscriber too slow: Subscribers problem (TODO: Do we need to do anything about it?)
+* Subscriber too slow: Its bounded queue drops new messages, the publishers are never blocked
 
 **Start-up sequence:**
 
 * Publisher plugin is first plugin to be loaded
-* Due to Publisher - PublisherServer structure no further sequencing required
+* Messages published before the PublishServer starts are queued and processed once it runs
 
 ### Plugin interactions and usage
 
@@ -4674,22 +4686,86 @@ RPC can trigger through function call in components/publishing plugin that
 Plugins publishing state information should publish initial state at @plugin.finalize
 
 > [!IMPORTANT]
-> Do not direclty instantiate the Publisher in your plugin module. Only one Publisher is
-> required per thread. But the publisher instance **must** be thread-local!
+> Do not directly instantiate the Publisher in your plugin module.
 > Always go through :func:`publishing.get_publisher()`.
 
-**Sockets**
+Plugin modules that want to know about the current state on event based updates create a
 
-Two endpoints are opened:
 
-1. TCP (on a configurable port)
-2. Inproc: On ``inproc://PublisherToProxy`` all topics are published app-internally. This can be used for plugin modules
-   that want to know about the current state on event based updates.
+<a id="jukebox.publishing.server.Subscription"></a>
 
-**Further ZeroMQ References:**
+## Subscription Objects
 
-* [Working with Messages](https://zguide.zeromq.org/docs/chapter2/`Working`-with-Messages)
-* [Multiple Threads](https://zguide.zeromq.org/docs/chapter2/`Multithreading`-with-ZeroMQ)
+```python
+class Subscription()
+```
+
+A subscription to topic trees of the PublishServer
+
+Received messages are handed to the callback in the PublishServer thread as a two-element list
+``[topic: bytes, payload: bytes]``. The callback must return quickly and must not block.
+
+
+<a id="jukebox.publishing.server.Subscription.close"></a>
+
+#### close
+
+```python
+def close()
+```
+
+End this subscription
+
+
+<a id="jukebox.publishing.server.subscribe"></a>
+
+#### subscribe
+
+```python
+def subscribe(callback: Callable[[List[bytes]], None],
+              topics: Optional[Iterable[str]] = None) -> Subscription
+```
+
+Subscribe to topic trees
+
+**Arguments**:
+
+- `callback`: Called in the PublishServer thread with ``[topic, payload]`` (both bytes) for every message
+of a subscribed topic tree. An empty payload revokes the topic.
+- `topics`: Topic tree(s) to subscribe to. None subscribes to everything.
+
+**Returns**:
+
+The subscription. Call :meth:`Subscription.close` to end it
+
+<a id="jukebox.publishing.server.unsubscribe"></a>
+
+#### unsubscribe
+
+```python
+def unsubscribe(subscription: Subscription)
+```
+
+End a subscription created by :func:`subscribe`
+
+
+<a id="jukebox.publishing.server.LastValueCache"></a>
+
+## LastValueCache Objects
+
+```python
+class LastValueCache()
+```
+
+<a id="jukebox.publishing.server.LastValueCache.items"></a>
+
+#### items
+
+```python
+def items(topic: bytes)
+```
+
+Return all cached topic(s) belonging to topic tree
 
 
 <a id="jukebox.publishing.server.PublishServer"></a>
@@ -4700,13 +4776,11 @@ Two endpoints are opened:
 class PublishServer(threading.Thread)
 ```
 
-The publish proxy server that collects and caches messages from all internal publishers and
+The publish server that collects and caches messages from all publishers and
 
-forwards them to the outside world
+forwards them to the subscribers
 
-Handles new subscriptions by sending out the entire cached state to **all** subscribers
-
-The code is structures using a [Reactor Pattern](https://zguide.zeromq.org/docs/chapter5/`Using`-a-Reactor)
+Handles new subscriptions by sending out the cached state of the subscribed topics to **all** subscribers
 
 
 <a id="jukebox.publishing.server.PublishServer.run"></a>
@@ -4725,7 +4799,7 @@ Thread's activity
 #### handle\_message
 
 ```python
-def handle_message(msg)
+def handle_message(topic, message, cmd)
 ```
 
 Handle incoming messages
@@ -4736,7 +4810,7 @@ Handle incoming messages
 #### handle\_subscription
 
 ```python
-def handle_subscription(msg)
+def handle_subscription(subscription: Subscription)
 ```
 
 Handle new subscribers
@@ -4753,8 +4827,7 @@ class Publisher()
 The publisher that provides the functional interface to the application
 
 > [!NOTE]
-> * An instance must not be shared across threads!
-> * One instance per thread is enough
+> * Always obtain the instance with :func:`publishing.get_publisher()`
 
 
 <a id="jukebox.publishing.server.Publisher.__init__"></a>
@@ -4768,7 +4841,7 @@ def __init__(check_thread_owner=True)
 **Arguments**:
 
 - `check_thread_owner`: Check if send() is always called from the correct thread. This is debug feature
-and is intended to expose the situation before it leads to real trouble. Leave it on!
+to keep the one-instance-per-thread usage of :func:`publishing.get_publisher()`. Leave it on!
 
 <a id="jukebox.publishing.server.Publisher.send"></a>
 
@@ -4815,10 +4888,71 @@ def close_server()
 
 Instructs the PublishServer to close itself down
 
+Messages published afterwards are discarded until a new PublishServer is created
+
 
 <a id="jukebox.publishing.subscriber"></a>
 
 # jukebox.publishing.subscriber
+
+Blocking subscriber for the Jukebox publishing interface
+
+For plugin modules inside the Jukebox that want to process published messages in their own thread.
+Processes outside the Jukebox use the WebSocket event API (``/api/v1/events``) instead.
+
+
+<a id="jukebox.publishing.subscriber.Subscriber"></a>
+
+## Subscriber Objects
+
+```python
+class Subscriber()
+```
+
+<a id="jukebox.publishing.subscriber.Subscriber.__init__"></a>
+
+#### \_\_init\_\_
+
+```python
+def __init__(topics: Optional[Iterable[str]] = None,
+             queue_size: int = QUEUE_SIZE)
+```
+
+**Arguments**:
+
+- `topics`: Topic tree(s) to subscribe to. None subscribes to everything.
+- `queue_size`: Number of messages to hold until they are received. Further messages are dropped.
+
+<a id="jukebox.publishing.subscriber.Subscriber.receive"></a>
+
+#### receive
+
+```python
+def receive(timeout: Optional[float] = None)
+```
+
+Wait for the next message and return it as ``[topic, payload]``
+
+An empty payload (``''``) means the topic has been revoked.
+
+**Arguments**:
+
+- `timeout`: Seconds to wait. None waits forever.
+
+**Raises**:
+
+- `queue.Empty`: No message arrived within timeout
+
+<a id="jukebox.publishing.subscriber.Subscriber.close"></a>
+
+#### close
+
+```python
+def close()
+```
+
+End the subscription
+
 
 <a id="jukebox.publishing"></a>
 
@@ -4834,11 +4968,12 @@ def get_publisher()
 
 Return the publisher instance for this thread
 
-Per thread, only one publisher instance is required to connect to the inproc socket.
+Per thread, only one publisher instance is required.
 A new instance is created if it does not already exist.
 
 If there is a remote-chance that your function publishing something may be called form
-different threads, always make a fresh call to ``get_publisher()`` to get the correct instance for the current thread.
+different threads, always make a fresh call to ``get_publisher()`` to get the correct instance
+for the current thread.
 
 Example::
 
@@ -4852,13 +4987,11 @@ Example::
             publishing.get_publisher().send('hello', f'Hi {name}, howya?')
 
 To stress what **NOT** to do: don't get a publisher instance in the constructor and save it to ``self._pub``.
-If you do and ``say_hello`` gets called from different threads, the publisher of the thread which instantiated the class
-will be used.
+If you do and ``say_hello`` gets called from different threads, the publisher of the thread which
+instantiated the class will be used.
 
 If you need your very own private Publisher Instance, you'll need to instantiate it yourself.
 But: the use cases are very rare for that. I cannot think of one at the moment.
-
-**Remember**: Don’t share ZeroMQ sockets between threads.
 
 
 <a id="jukebox.version"></a>
@@ -6401,6 +6534,28 @@ class EventBroker()
 Maintain browser subscriptions and a private last-value cache.
 
 
+<a id="jukebox.api.server.JsonErrorHandler"></a>
+
+## JsonErrorHandler Objects
+
+```python
+class JsonErrorHandler(tornado.web.RequestHandler)
+```
+
+Return predictable JSON errors for API handlers.
+
+
+<a id="jukebox.api.server.StreamingJsonHandler"></a>
+
+## StreamingJsonHandler Objects
+
+```python
+class StreamingJsonHandler(JsonErrorHandler)
+```
+
+Buffer small JSON mutation requests while the server accepts large uploads.
+
+
 <a id="jukebox.api.server.ApiServer"></a>
 
 ## ApiServer Objects
@@ -6485,90 +6640,41 @@ def has_callbacks()
 
 
 
-<a id="jukebox.rpc.server"></a>
+<a id="jukebox.rpc.client"></a>
 
-# jukebox.rpc.server
+# jukebox.rpc.client
 
-## ZeroMQ Remote Procedure Call Server (RPC)
+Client for the Jukebox RPC interface
 
-Bind to TCP and inproc endpoints and translate incoming requests to procedure calls.
-Avaiable procedures to call are all functions registered with the plugin package.
-
-The protocol is loosely based on [jsonrpc](https://www.jsonrpc.org/specification)
-
-But with different elements directly relating to the plugin concept and Python function argument options
-
-    {
-      'package'  : str  # The plugin package loaded from python module
-      'plugin'   : str  # The plugin object to be accessed from the package
-                        # (i.e. function or class instance)
-      'method'   : str  # (optional) The method of the class instance
-      'args'     : [ ]  # (optional) Positional arguments as list
-      'kwargs'   : { }  # (optional) Keyword arguments as dictionary
-      'as_thread': bool # (optional) start call in separate thread
-      'id'       : Any  # (optional) Round-trip id for response (may not be None)
-      'tsp'      : Any  # (optional) measure and return total processing time for
-                        # the call request (may not be None)
-    }
-
-**Response**
-
-A response will ALWAYS be send, independent of presence of 'id'. This is in difference to the
-jsonrpc specification. But this is a ZeroMQB REQ/REP pattern requirement!
-
-If 'id' is omitted, the response will be 'None'! Unless an error occurred, then the error is returned.
-The absence of 'id' indicates that the requester is not interested in the response.
-If present, 'id' and 'tsp' may not be None. If they are None, there are treated as if non-existing.
-
-**Sockets**
-
-Two endpoints are opened on one REP socket:
-
-1. TCP (on a configurable port)
-2. Inproc: On ``inproc://JukeBoxRpcServer`` connection from the internal app are accepted. This is indented be
-   call arbitrary RPC functions from plugins that provide an interface to the outside world (e.g. GPIO). By also going though
-   the RPC instead of calling function directly we increase thread-safety and provide easy configurability (e.g. which
-   button triggers what action)
+Sends RPC requests to the HTTP RPC endpoint of the Jukebox API (``POST /api/v1/rpc``).
+For the request format see :mod:`jukebox.rpc.processor`.
 
 
-<a id="jukebox.rpc.server.RpcServer"></a>
+<a id="jukebox.rpc.client.RpcClient"></a>
 
-## RpcServer Objects
+## RpcClient Objects
 
 ```python
-class RpcServer()
+class RpcClient()
 ```
 
-The RPC Server Class
-
-
-<a id="jukebox.rpc.server.RpcServer.__init__"></a>
+<a id="jukebox.rpc.client.RpcClient.__init__"></a>
 
 #### \_\_init\_\_
 
 ```python
-def __init__(context=None)
+def __init__(address: str = DEFAULT_ADDRESS,
+             *,
+             default_ignore_response: bool = False,
+             default_ignore_errors: bool = False,
+             timeout: float = DEFAULT_TIMEOUT,
+             logger=None)
 ```
 
-Initialize the connections and bind to the ports
+**Arguments**:
 
-
-<a id="jukebox.rpc.server.RpcServer.run"></a>
-
-#### run
-
-```python
-def run()
-```
-
-The main endless loop waiting for requests and forwarding the
-
-call request to the plugin module
-
-
-<a id="jukebox.rpc.client"></a>
-
-# jukebox.rpc.client
+- `address`: URL of the RPC endpoint, e.g. ``http://localhost:5556/api/v1/rpc``
+- `timeout`: Seconds to wait for the response
 
 <a id="jukebox.rpc"></a>
 

@@ -45,7 +45,7 @@ jobs:
     - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y libasound2-dev libczmq-dev pulseaudio
+        sudo apt-get install -y libasound2-dev pulseaudio
 
         LG_COMMIT=b959a17d723360e85648316757b02dbea9902feb
         LG_ARCHIVE_SHA256=3554cd7e60d338b659d38579e6226c46690237d2abe69e8bd77ee7e3b6e615fe

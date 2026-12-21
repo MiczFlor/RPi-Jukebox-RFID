@@ -1,63 +1,69 @@
+import http.server
 import json
 import shutil
 import subprocess
 import threading
-from pathlib import Path
 
 import pytest
-import zmq
+
+COMPILER = shutil.which('gcc') or shutil.which('cc')
 
 
-HAS_CZMQ_HEADERS = any(
-    path.exists()
-    for path in (
-        Path('/usr/include/czmq.h'),
-        Path('/usr/local/include/czmq.h'),
-    )
-)
+class RecordingRpcHandler(http.server.BaseHTTPRequestHandler):
+    status = 200
+    response_body = b'{"result": "ok", "id": 123}'
+    received = []
+
+    def do_POST(self):
+        length = int(self.headers['Content-Length'])
+        self.received.append({
+            'path': self.path,
+            'content_type': self.headers['Content-Type'],
+            'body': json.loads(self.rfile.read(length)),
+        })
+        self.send_response(self.status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(self.response_body)))
+        self.end_headers()
+        self.wfile.write(self.response_body)
+
+    def log_message(self, *args):
+        pass
 
 
-@pytest.mark.skipif(
-    shutil.which('gcc') is None or not HAS_CZMQ_HEADERS,
-    reason='gcc and libczmq-dev are required',
-)
-def test_c_client_tcp_wire_format(tmp_path):
-    executable = tmp_path / 'pbc'
+@pytest.fixture(scope='module')
+def pbc(tmp_path_factory):
+    if COMPILER is None:
+        pytest.skip('a C compiler is required')
+    executable = tmp_path_factory.mktemp('pbc') / 'pbc'
     subprocess.run(
-        [
-            'gcc',
-            'src/cli_client/pbc.c',
-            '-o',
-            executable,
-            '-lzmq',
-            '-Wall',
-        ],
+        [COMPILER, 'src/cli_client/pbc.c', '-o', str(executable), '-Wall', '-Werror'],
         check=True,
         capture_output=True,
         text=True,
     )
+    return executable
 
-    context = zmq.Context()
-    ready = threading.Event()
-    received = {}
 
-    def serve():
-        socket = context.socket(zmq.REP)
-        received['port'] = socket.bind_to_random_port('tcp://127.0.0.1')
-        ready.set()
-        received['request'] = json.loads(socket.recv())
-        socket.send_json({'result': 'ok', 'id': 123})
-        socket.close(0)
+@pytest.fixture
+def rpc_server():
+    RecordingRpcHandler.received = []
+    server = http.server.HTTPServer(('127.0.0.1', 0), RecordingRpcHandler)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    yield server
+    server.shutdown()
+    server.server_close()
+    thread.join(2)
 
-    server = threading.Thread(target=serve)
-    server.start()
-    assert ready.wait(2)
 
+def test_c_client_http_wire_format(pbc, rpc_server):
+    port = rpc_server.server_address[1]
     result = subprocess.run(
         [
-            executable,
+            pbc,
             '-a',
-            f"tcp://127.0.0.1:{received['port']}",
+            f'http://127.0.0.1:{port}/api/v1/rpc',
             '-p',
             'player',
             '-o',
@@ -71,15 +77,57 @@ def test_c_client_tcp_wire_format(tmp_path):
         text=True,
         timeout=5,
     )
-    server.join(2)
-    context.term()
 
-    assert not server.is_alive()
-    assert received['request'] == {
-        'package': 'player',
-        'plugin': 'ctrl',
-        'method': 'status',
-        'kwargs': {'verbose': 1},
-        'id': 123,
-    }
-    assert 'Received {"result": "ok", "id": 123}' in result.stdout
+    assert RecordingRpcHandler.received == [{
+        'path': '/api/v1/rpc',
+        'content_type': 'application/json',
+        'body': {
+            'package': 'player',
+            'plugin': 'ctrl',
+            'method': 'status',
+            'kwargs': {'verbose': 1},
+            'id': 123,
+        },
+    }]
+    assert 'Received {"result": "ok", "id": 123} (27 Bytes)' in result.stdout
+
+
+def test_c_client_reports_http_errors(pbc, rpc_server, monkeypatch):
+    monkeypatch.setattr(RecordingRpcHandler, 'status', 413)
+    monkeypatch.setattr(RecordingRpcHandler, 'response_body', b'{"error": "Request body exceeds 1 MiB."}')
+    port = rpc_server.server_address[1]
+
+    result = subprocess.run(
+        [pbc, '-a', f'http://127.0.0.1:{port}/api/v1/rpc', '-p', 'player', '-o', 'ctrl', '-m', 'play'],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+
+    assert 'HTTP status 413: {"error": "Request body exceeds 1 MiB."}' in result.stdout
+
+
+def test_c_client_rejects_non_http_addresses(pbc):
+    result = subprocess.run(
+        [pbc, '-a', 'tcp://localhost:5556', '-p', 'player', '-o', 'ctrl', '-m', 'play'],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+
+    assert "Unsupported address 'tcp://localhost:5556'" in result.stderr
+
+
+def test_c_client_reports_unreachable_server(pbc):
+    with http.server.HTTPServer(('127.0.0.1', 0), RecordingRpcHandler) as unused:
+        port = unused.server_address[1]
+
+    result = subprocess.run(
+        [pbc, '-a', f'http://127.0.0.1:{port}/api/v1/rpc', '-p', 'player', '-o', 'ctrl', '-m', 'play'],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+
+    assert f'Could not connect to 127.0.0.1:{port}' in result.stdout

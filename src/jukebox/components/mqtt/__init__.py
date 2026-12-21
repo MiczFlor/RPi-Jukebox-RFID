@@ -8,7 +8,6 @@ import paho.mqtt.client as paho_mqtt
 import jukebox.cfghandler
 import jukebox.plugs as plugs
 import jukebox.publishing
-import jukebox.publishing.server
 import jukebox.publishing.subscriber
 
 from .mqtt_command_alias import legacy_mqtt_cmd, mqtt_cmd
@@ -169,15 +168,14 @@ class MQTT(threading.Thread):
         self._send_throttled("version", jukebox.version(), qos=1, retain=True)  # type: ignore
         self._subscribe()
 
-        sub = jukebox.publishing.subscriber.Subscriber(
-            "inproc://PublisherToProxy", topics_to_send
-        )
+        sub = jukebox.publishing.subscriber.Subscriber(topics_to_send)
         while self._keep_running:
             topic, payload = sub.receive()
             if topic == "volume.level":
                 self._send_volume(payload)
             elif topic == "playerstatus":
                 self._send_player_state(payload)
+        sub.close()
         logger.info("Exiting MQTT Thread")
 
     def stop(self):

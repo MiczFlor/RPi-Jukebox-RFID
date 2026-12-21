@@ -13,7 +13,6 @@ import jukebox.plugs as plugin
 import jukebox.utils
 import jukebox.publishing as publishing
 from jukebox.api import ApiServer
-from jukebox.rpc.server import RpcServer
 from jukebox.NvManager import nv_manager
 
 import jukebox
@@ -46,7 +45,6 @@ class JukeBox:
 
         self.nvm = nv_manager()
         self._signal_cnt = 0
-        self.rpc_server = None
         self.api_server = None
         jukebox.cfghandler.load_yaml(cfg, configuration_file)
 
@@ -103,8 +101,6 @@ class JukeBox:
         print(msg)
         logger.info(msg)
         # (1) Stop taking commands from RPC
-        if self.rpc_server is not None:
-            self.rpc_server.terminate()
         if self.api_server is not None:
             self.api_server.terminate()
         # (2) Stop the music
@@ -228,7 +224,9 @@ class JukeBox:
         # else:
         #     gpio_thread = None
 
-        self.rpc_server = RpcServer()
+        if cfg.getn('rpc', 'tcp_port') is not None:
+            logger.warning("Setting 'rpc.tcp_port' is obsolete and ignored: "
+                           "external clients send RPC requests to the HTTP API at /api/v1/rpc")
         self.api_server = ApiServer()
         self.api_server.start_and_wait()
 
@@ -253,8 +251,10 @@ class JukeBox:
             with open(os.path.join(artifacts_dir, 'rpc_command_alias_reference.txt'), 'w') as stream:
                 jukebox.utils.generate_cmd_alias_reference(stream)
 
-        # Start the RPC Server
-        self.rpc_server.run()
+        # Keep the main thread alive: it receives the signals that shut the Jukebox down (see signal_handler).
+        # RPC requests are served by the API server thread.
+        while True:
+            time.sleep(1)
 
 
 class JukeBoxBuilder:

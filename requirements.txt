@@ -14,7 +14,7 @@ python-mpd2
 ruamel.yaml
 # For playlistgenerator
 requests
-# For the publisher event reactor loop:
+# For the HTTP RPC and WebSocket event API:
 tornado
 
 # RPi's GPIO packages:
@@ -22,9 +22,6 @@ tornado
 # where /sys/class/gpio/ is gone. See https://github.com/MiczFlor/RPi-Jukebox-RFID/issues/2313
 rpi-lgpio --no-binary=lgpio
 gpiozero
-
-# Debian and Raspberry Pi OS installations provide PyZMQ through the
-# python3-zmq package so it can use the system libzmq.
 
 # MQTT
 paho-mqtt

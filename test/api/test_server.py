@@ -15,13 +15,12 @@ import tornado.gen
 import tornado.httpclient
 import tornado.testing
 import tornado.websocket
-import zmq
 
+import jukebox.publishing.server as publishing_server
 from jukebox.api.server import (
     ApiServer,
     EventBroker,
     MAX_MESSAGE_SIZE,
-    PUBLISH_ENDPOINT,
     make_application,
 )
 from jukebox.library import MusicLibrary
@@ -151,10 +150,12 @@ def test_api_server_thread_lifecycle_and_stable_subscription():
     port = port_socket.getsockname()[1]
     port_socket.close()
 
-    context = zmq.Context()
-    publisher = context.socket(zmq.XPUB)
-    publisher.bind(PUBLISH_ENDPOINT)
-    server = ApiServer(bind_address='127.0.0.1', port=port, context=context)
+    while not publishing_server._inbox.empty():
+        publishing_server._inbox.get_nowait()
+    publish_server = publishing_server.PublishServer()
+    publish_server.start()
+    publisher = publishing_server.Publisher()
+    server = ApiServer(bind_address='127.0.0.1', port=port)
     try:
         server.start_and_wait()
         with urllib.request.urlopen(
@@ -163,10 +164,13 @@ def test_api_server_thread_lifecycle_and_stable_subscription():
         ) as response:
             assert json.load(response) == {'status': 'ok'}
 
-        assert publisher.poll(2000)
-        assert publisher.recv() == b'\x01'
+        deadline = time.monotonic() + 2
+        while not publish_server.subscriptions and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert len(publish_server.subscriptions) == 1
+        assert publish_server.subscriptions[0].topics == (b'',)
 
-        publisher.send_multipart([b'core.version', b'"test-version"'])
+        publisher.send('core.version', 'test-version')
         deadline = time.monotonic() + 2
         while 'core.version' not in server.broker.cache and time.monotonic() < deadline:
             time.sleep(0.01)
@@ -191,13 +195,17 @@ def test_api_server_thread_lifecycle_and_stable_subscription():
             'topic': 'core.version',
             'data': 'test-version',
         }
-        assert not publisher.poll(100)
+        # Browser subscriptions are served from the API's cache, not by subscribing the bus again
+        assert len(publish_server.subscriptions) == 1
     finally:
         server.terminate()
-        publisher.close(0)
-        context.term()
+        publisher.close_server()
+        publish_server.join(2)
 
     assert not server.is_alive()
+    assert not publish_server.is_alive()
+    # The API server ended its subscription when stopping
+    assert publish_server.subscriptions == []
 
 
 class ApiHandlerTest(tornado.testing.AsyncHTTPTestCase):

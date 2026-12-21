@@ -49,9 +49,11 @@ Run this once to register and configure the RFID readers with Jukebox. It can be
 
 **Scriptname:** [run_rpc_tool.sh](../../tools/run_rpc_tool.sh)
 
-Command Line Interface to the Jukebox RPC Server.
+Command Line Interface to the Jukebox RPC interface.
 
-A command-line tool for sending RPC commands to the running Jukebox app, utilizing the same interface as the Web App, provides additional control or debugging capabilities. Start the tool in interactive mode with `./run_rpc_tool.sh`.
+A command-line tool for sending RPC commands to the running Jukebox app, utilizing the same interface as the Web App (`POST /api/v1/rpc`), provides additional control or debugging capabilities. Start the tool in interactive mode with `./run_rpc_tool.sh`.
+
+It connects to `http://localhost:5556/api/v1/rpc`. Use `-t PORT` for another API port or `-a URL` for another endpoint, e.g. `-a http://<phoniebox>/api/v1/rpc` from another computer.
 
 Features include auto-completion and command history, with available commands fetched from the running Jukebox service.
 
@@ -62,3 +64,5 @@ For direct command execution, use the `-c` argument, e.g., `./run_rpc_tool.sh -c
 **Scriptname:** [run_publicity_sniffer.sh](../../tools/run_publicity_sniffer.sh)
 
 This command-line tool monitors all messages sent from Jukebox through the publishing interface, printing received messages in the console. It is primarily used for debugging.
+
+It subscribes through the WebSocket event API at `ws://localhost:5556/api/v1/events`. Use `-k` to select topic trees, `-t PORT` for another API port or `-a URL` for another endpoint, e.g. `-a ws://<phoniebox>/api/v1/events` from another computer.

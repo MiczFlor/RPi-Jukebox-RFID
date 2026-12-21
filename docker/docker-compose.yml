@@ -48,9 +48,7 @@ services:
     environment:
       - PULSE_SERVER=tcp:host.docker.internal:4713
     ports:
-      - "127.0.0.1:5555:5555"
       - "127.0.0.1:5556:5556"
-      - "127.0.0.1:5558:5558"
     restart: unless-stopped
     tty: true
     volumes:
