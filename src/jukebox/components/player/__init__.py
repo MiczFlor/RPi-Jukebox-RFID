@@ -1,8 +1,10 @@
 import os
 import re
 import logging
+import threading
 import jukebox.cfghandler
 from typing import Optional
+from jukebox.callingback import CallbackHandler
 from .playcontentcallback import PlayContentCallbacks, PlayCardState
 
 
@@ -12,6 +14,13 @@ cfg = jukebox.cfghandler.get_handler('jukebox')
 #: Callback handler for card-triggered playback. This belongs to the player
 #: facade rather than to a specific playback backend.
 play_card_callbacks = PlayContentCallbacks[PlayCardState]('play_card_callbacks', logger)
+
+#: Callbacks run before every player command that starts or changes playback.
+#: Signature: ``func(command: str)``. The recorder uses it to end a recording session
+#: whenever something else wants to play. Re-entrant, so a callback may trigger player commands.
+playback_command_callbacks = CallbackHandler(
+    'playback_command_callbacks', logger, context=threading.RLock()
+)
 
 
 def _get_music_library_path(conf_file):

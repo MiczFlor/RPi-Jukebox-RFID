@@ -84,6 +84,7 @@ def controller_factory(monkeypatch):
             clock=None,
             playback_detector=lambda: False,
             ssh_detector=lambda: False,
+            recorder_detector=lambda: False,
             snapshotter=lambda: ('baseline',),
             shutdown_action=lambda: None,
             check_interval=3600,
@@ -94,6 +95,7 @@ def controller_factory(monkeypatch):
             clock=clock or FakeClock(),
             playback_detector=playback_detector,
             ssh_detector=ssh_detector,
+            recorder_detector=recorder_detector,
             snapshotter=snapshotter,
             check_interval=check_interval,
             grace_seconds=grace_seconds,
@@ -482,3 +484,36 @@ def test_filesystem_fingerprint_detects_metadata_and_missing_roots(tmp_path):
     assert first != second
     assert any(entry[1] == 'missing' for entry in first)
     assert all(len(entry) == 4 for entry in first)
+
+
+def test_recorder_activity_counts_as_playback(controller_factory):
+    create, _, _ = controller_factory
+    timer = create(recorder_detector=lambda: True)
+
+    assert timer._detect_activity() == (True, False, [])
+
+
+def test_recorder_detector_errors_postpone_shutdown(controller_factory):
+    create, _, _ = controller_factory
+    error = RuntimeError('recorder unavailable')
+
+    def broken():
+        raise error
+
+    timer = create(recorder_detector=broken)
+
+    assert timer._detect_activity() == (False, False, [error])
+
+
+def test_recorder_active_without_recorder_plugin(monkeypatch):
+    monkeypatch.setattr(idle_shutdown.plugin, 'exists', lambda *args: False)
+
+    assert idle_shutdown.recorder_active() is False
+
+
+@pytest.mark.parametrize(('state', 'active'), [('idle', False), ('armed', True), ('recording', True)])
+def test_recorder_active_reads_the_recorder_state(monkeypatch, state, active):
+    monkeypatch.setattr(idle_shutdown.plugin, 'exists', lambda *args: True)
+    monkeypatch.setattr(idle_shutdown.plugin, 'call', lambda *args: {'state': state})
+
+    assert idle_shutdown.recorder_active() is active

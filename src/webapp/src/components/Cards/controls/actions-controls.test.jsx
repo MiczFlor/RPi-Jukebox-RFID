@@ -55,3 +55,41 @@ test('saving a legacy timer card submits restart=true', async () => {
     });
   });
 });
+
+
+test('saving a recording card submits its folder', async () => {
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter initialEntries={['/cards/register']}>
+      <Routes>
+        <Route
+          path="/cards/register"
+          element={
+            <ActionsControls
+              actionData={{
+                action: 'recordings',
+                command: {
+                  name: 'play_recording',
+                  args: { folder: 'Recordings/2026-12-21_153012' },
+                },
+              }}
+              cardId="123"
+            />
+          }
+        />
+        <Route path="/cards" element={<div>Cards</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith('registerCard', {
+      card_id: '123',
+      cmd_alias: 'play_recording',
+      overwrite: true,
+      args: ['Recordings/2026-12-21_153012'],
+    });
+  });
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
@@ -11,14 +11,19 @@ import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 
 import Header from '../Header';
+import PubSubContext from '../../context/pubsub/context';
 import request from '../../utils/request';
 
 const CardsOverview = () => {
   const navigate = useNavigate();
   const theme = useTheme();
   const { t } = useTranslation();
+  const { state: pubsub = {} } = useContext(PubSubContext);
+  const cardsChanged = pubsub['cards.database.has_changed'];
+  const recordingsChanged = pubsub['recorder.recordings.has_changed'];
 
   const [data, setData] = useState({});
+  const [recordings, setRecordings] = useState([]);
   const [error, setError] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -27,17 +32,29 @@ const CardsOverview = () => {
   };
 
   useEffect(() => {
-    const loadCardList = async () => {
-      setIsLoading(true);
-      const { result, error } = await request('cardsList');
-      setIsLoading(false);
+    let isCurrent = true;
 
-      if(result) setData(result);
-      if(error) setError(error);
-    }
+    const loadCardList = async () => {
+      const [cards, recordingList] = await Promise.all([
+        request('cardsList'),
+        request('listRecordings'),
+      ]);
+      if (!isCurrent) return;
+
+      setIsLoading(false);
+      if (cards.result) {
+        setData(cards.result);
+        setError(null);
+      }
+      if (cards.error) setError(cards.error);
+      setRecordings(recordingList.result || []);
+    };
 
     loadCardList();
-  }, []);
+    return () => {
+      isCurrent = false;
+    };
+  }, [cardsChanged, recordingsChanged]);
 
   return (
     <Grid container id="cards" size={12}>
@@ -53,7 +70,7 @@ const CardsOverview = () => {
       >
         {isLoading
           ? <CircularProgress />
-          : <CardsList cardsList={data} />
+          : <CardsList cardsList={data} recordings={recordings} />
         }
         {error &&
           <Typography>{t('cards.overview.loading-error')}</Typography>

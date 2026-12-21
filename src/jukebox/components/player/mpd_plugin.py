@@ -15,7 +15,10 @@ cfg = jukebox.cfghandler.get_handler('jukebox')
 
 def initialize_mpd_player(plugin_module_name: str) -> PlayerCoordinator:
     """Create the coordinator with MPD as its sole backend and register it."""
-    player_ctrl = PlayerCoordinator(components.player.play_card_callbacks)
+    player_ctrl = PlayerCoordinator(
+        components.player.play_card_callbacks,
+        components.player.playback_command_callbacks,
+    )
     player_ctrl.register_backend('mpd', PlayerMPD())
     plugs.register(
         player_ctrl,

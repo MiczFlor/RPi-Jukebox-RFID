@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import commands from '../../commands';
 import {
   buildActionData,
+  findActionByCommand,
   getArgsValues,
 } from './utils';
 
@@ -65,4 +66,23 @@ test('player card contracts preserve provider-qualified content', () => {
     undefined,
     undefined,
   ]);
+});
+
+
+test('recording cards round-trip their folder', () => {
+  expect(findActionByCommand('play_recording')).toBe('recordings');
+  expect(findActionByCommand('recorder_start')).toBe('recorder');
+  expect(findActionByCommand('recorder_erase')).toBe('recorder');
+
+  const fromCard = buildActionData('recordings', 'play_recording', ['Recordings/2026-12-21_153012']);
+  expect(fromCard.command).toEqual({
+    name: 'play_recording',
+    args: { folder: 'Recordings/2026-12-21_153012' },
+  });
+  expect(getArgsValues(fromCard)).toEqual(['Recordings/2026-12-21_153012']);
+
+  const fromRecordings = buildActionData('recordings', 'play_recording', { folder: 'Recordings/a' });
+  expect(getArgsValues(fromRecordings)).toEqual(['Recordings/a']);
+
+  expect(getArgsValues(buildActionData('recorder', 'recorder_start', undefined))).toEqual([]);
 });
