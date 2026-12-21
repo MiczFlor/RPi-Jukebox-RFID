@@ -300,6 +300,7 @@
     * [stop](#components.rfid.hardware.generic_nfcpy.generic_nfcpy.ReaderClass.stop)
     * [read\_card](#components.rfid.hardware.generic_nfcpy.generic_nfcpy.ReaderClass.read_card)
 * [components.rfid.configure](#components.rfid.configure)
+  * [UnknownReaderError](#components.rfid.configure.UnknownReaderError)
   * [reader\_install\_dependencies](#components.rfid.configure.reader_install_dependencies)
   * [reader\_load\_module](#components.rfid.configure.reader_load_module)
   * [query\_user\_for\_reader](#components.rfid.configure.query_user_for_reader)
@@ -4318,6 +4319,16 @@ Blocking or non-blocking function that waits for a new card to appear and return
 
 # components.rfid.configure
 
+<a id="components.rfid.configure.UnknownReaderError"></a>
+
+## UnknownReaderError Objects
+
+```python
+class UnknownReaderError(ValueError)
+```
+
+The requested reader module does not exist
+
 <a id="components.rfid.configure.reader_install_dependencies"></a>
 
 #### reader\_install\_dependencies
@@ -4363,7 +4374,7 @@ module
 #### query\_user\_for\_reader
 
 ```python
-def query_user_for_reader(dependency_install='query') -> dict
+def query_user_for_reader(dependency_install='query', reader=None) -> dict
 ```
 
 Ask the user to select a RFID reader and prompt for the reader's configuration
@@ -4394,6 +4405,12 @@ Otherwise you'll need to adjust sys.path
 'query': query user (default)
 'auto': automatically
 'no': don't install dependencies
+- `reader`: name of a reader module to set up without showing the list of readers.
+Only this reader is configured.
+
+**Raises**:
+
+- `UnknownReaderError`: if there is no reader module with the given name
 
 **Returns**:
 

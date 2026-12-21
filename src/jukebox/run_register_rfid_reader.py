@@ -43,6 +43,9 @@ def main():
     parser.add_argument("-d", "--deps",
                         help="Install dependencies: (a)uto, (n)o, (q)uery [default]",
                         metavar="CHAR", choices=['a', 'q', 'n', 'auto', 'query', 'no'], default='q')
+    parser.add_argument("-r", "--reader",
+                        help="Set up this reader module without showing the reader list, e.g. 'rc522_spi'",
+                        metavar="MODULE", default=None)
     parser.add_argument("-c", "--conffile",
                         help=f"Output configuration file [default: '{cfg_file_default}']",
                         metavar="FILE", default=cfg_file_default)
@@ -63,9 +66,12 @@ def main():
         return
 
     dinstall_lookup = {'a': 'auto', 'q': 'query', 'n': 'no', 'auto': 'auto', 'query': 'query', 'no': 'no'}
-    rfid_configure.write_config(args.conffile,
-                                rfid_configure.query_user_for_reader(dependency_install=dinstall_lookup[args.deps]),
-                                force_overwrite=args.force)
+    try:
+        config = rfid_configure.query_user_for_reader(dependency_install=dinstall_lookup[args.deps],
+                                                      reader=args.reader)
+    except rfid_configure.UnknownReaderError as error:
+        parser.error(str(error))
+    rfid_configure.write_config(args.conffile, config, force_overwrite=args.force)
 
 
 if __name__ == '__main__':
