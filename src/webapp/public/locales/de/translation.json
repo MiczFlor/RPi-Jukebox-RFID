@@ -31,7 +31,9 @@
           "prev_song": "Vorheriger Song",
           "shuffle": "Zufallswiedergabe",
           "repeat": "Wiedergabe wiederholen",
-          "toggle": "Abspielen/Pause umschalten"
+          "toggle": "Abspielen/Pause umschalten",
+          "recorder_start": "Aufnahmekarte",
+          "recorder_erase": "Löschkarte"
         }
       },
       "controls-selector": {
@@ -45,7 +47,9 @@
           "audio": "Audio & Lautstärke",
           "host": "System",
           "timers": "Timer",
-          "synchronisation": "Synchronisation"
+          "synchronisation": "Synchronisation",
+          "recordings": "Aufnahme abspielen",
+          "recorder": "Rekorder"
         }
       },
       "actions": {
@@ -95,6 +99,10 @@
             "label-enable": "Aktivieren",
             "label-disable": "Deaktivieren"
           }
+        },
+        "recordings": {
+          "button-label": "Aufnahme auswählen",
+          "no-recording-selected": "Keine Aufnahme ausgewählt"
         }
       }
     },
@@ -112,7 +120,9 @@
       "no-card-id": "Keine Karten-ID vorhanden"
     },
     "list": {
-      "no-cards-registered": "Es wurden noch keine Karten registriert!"
+      "no-cards-registered": "Es wurden noch keine Karten registriert!",
+      "recording": "Aufnahme · {{created}} · {{duration}}",
+      "recording-missing": "Aufnahme fehlt"
     },
     "overview": {
       "cards": "Karten",
@@ -252,7 +262,8 @@
     "start": "Start",
     "library": "Bibliothek",
     "cards": "Karten",
-    "settings": "Einstellungen"
+    "settings": "Einstellungen",
+    "recordings": "Aufnahmen"
   },
   "player": {
     "controls": {
@@ -418,6 +429,50 @@
     },
     "systemcontrols": {
       "title": "Systemsteuerung"
+    }
+  },
+  "recordings": {
+    "overview": {
+      "title": "Aufnahmen",
+      "loading-error": "Beim Laden der Aufnahmen ist ein Fehler aufgetreten.",
+      "action-error": "Die Aktion ist fehlgeschlagen."
+    },
+    "list": {
+      "empty": "Noch keine Aufnahmen. Halte die Aufnahmekarte und dann eine freie Karte an die Box.",
+      "play": "Abspielen",
+      "assign": "Karte zuweisen",
+      "delete": "Löschen",
+      "restore": "Wiederherstellen",
+      "purge": "Endgültig löschen"
+    },
+    "status": {
+      "assigned": "Auf Karte {{cards}}",
+      "unassigned": "Keiner Karte zugewiesen",
+      "trash_one": "Im Papierkorb, wird in {{count}} Tag gelöscht",
+      "trash_other": "Im Papierkorb, wird in {{count}} Tagen gelöscht",
+      "trash-kept": "Im Papierkorb"
+    },
+    "status-line": {
+      "armed": "Halte eine freie Karte an die Box, um die Aufnahme zu starten",
+      "recording": "Aufnahme läuft {{elapsed}} / {{max}}",
+      "paused": "Aufnahme pausiert bei {{elapsed}}",
+      "saving": "Aufnahme wird gespeichert …",
+      "erase_armed": "Halte eine Aufnahmekarte an die Box, um sie zu löschen",
+      "erase_confirm": "Halte die Karte noch einmal an die Box, um sie zu löschen"
+    },
+    "selection-header": {
+      "title": "Wähle eine Aufnahme"
+    },
+    "dialogs": {
+      "delete": {
+        "title": "Aufnahme löschen?",
+        "description": "Die Aufnahme wird in den Papierkorb verschoben.",
+        "description-cards": "Die Aufnahme wird in den Papierkorb verschoben und diese Karten werden frei: {{cards}}"
+      },
+      "purge": {
+        "title": "Endgültig löschen?",
+        "description": "Die Aufnahme wird gelöscht und kann nicht wiederhergestellt werden."
+      }
     }
   }
 }
