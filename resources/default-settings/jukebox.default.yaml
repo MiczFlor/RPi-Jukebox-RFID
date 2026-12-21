@@ -19,6 +19,7 @@ modules:
     bluetooth_audio_buttons: controls.bluetooth_audio_buttons
     gpio: gpio.gpioz.plugin
     sync_rfidcards: synchronisation.rfidcards
+    recorder: recorder.plugin
   others:
   - misc
 pulse:
@@ -167,3 +168,55 @@ webapp:
   # when handling a lot of music
   # Defaults to true
   show_covers: true
+recorder:
+  # Kids record onto blank cards. See documentation/builders/recordings.md
+  enable: true
+  # ALSA capture device for arecord. 'default' routes through PipeWire; e.g. plughw:1,0 selects a USB microphone directly
+  device: default
+  sample_rate: 22050
+  # Recordings are stored in this folder of the music library
+  library_folder: Recordings
+  work_dir: ../../shared/recordings/work
+  trash_dir: ../../shared/recordings/trash
+  # Days until erased recordings are removed from the trash (0 keeps them forever)
+  trash_retention_days: 30
+  max_duration_sec: 300
+  # Shorter recordings are discarded
+  min_duration_sec: 1
+  # Tapping the recording card again within this time after the start is ignored
+  min_stop_after_sec: 2
+  arm_timeout_sec: 15
+  pause_timeout_sec: 120
+  erase_confirm_timeout_sec: 10
+  min_free_space_mb: 50
+  # Other registered cards while the recorder is active: block | interrupt
+  # interrupt saves an active recording and then runs the card
+  other_cards: block
+  # Speak the feedback (espeak, see speaking_text) after each sound
+  speech: false
+  sounds:
+    armed: ../../resources/audio/recorder/armed.wav
+    start: ../../resources/audio/recorder/start.wav
+    paused: ../../resources/audio/recorder/paused.wav
+    resumed: ../../resources/audio/recorder/resumed.wav
+    saved: ../../resources/audio/recorder/saved.wav
+    cancelled: ../../resources/audio/recorder/cancelled.wav
+    nope: ../../resources/audio/recorder/nope.wav
+    card_full: ../../resources/audio/recorder/card_full.wav
+    erase_armed: ../../resources/audio/recorder/erase_armed.wav
+    erase_confirm: ../../resources/audio/recorder/erase_confirm.wav
+    erased: ../../resources/audio/recorder/erased.wav
+    error: ../../resources/audio/recorder/error.wav
+  speech_texts:
+    armed: Tap a free card to record
+    start: Recording
+    paused: Paused
+    resumed: Recording
+    saved: Saved
+    cancelled: Cancelled
+    nope: Not now
+    card_full: This card already has a recording
+    erase_armed: Tap the card to erase
+    erase_confirm: Tap again to erase
+    erased: Erased
+    error: Something went wrong
