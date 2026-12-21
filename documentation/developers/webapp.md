@@ -24,9 +24,11 @@ artifact for 14 days and publish it to the `webapp-development` prerelease.
 Branch names are unrestricted: branches created from version 3 inherit this
 workflow, while incompatible legacy branches do not contain it. The workflow
 can also be run manually for a selected branch. Pull request workflows remain
-read-only and do not publish bundles.
+read-only and do not publish bundles. Their installation tests build the bundle
+of the pull request's head commit in the same run and pass it to the installer,
+so they need no bundle from the contributor's fork.
 
-For a fork:
+To install a branch of a fork with a published bundle:
 
 1. Open the fork's **Actions** tab and enable workflows. If GitHub lists
    `Test Build Web App v3` as disabled, enable that workflow as well. If the
@@ -48,8 +50,18 @@ gh run download RUN_ID \
   --name webapp-build-0123456789.tar.gz
 ```
 
-GitHub Actions artifacts require authentication. The installer uses public
-release or prerelease assets.
+GitHub Actions artifacts require authentication, so the installer downloads
+only public release or prerelease assets. To install with a downloaded bundle
+instead, copy it to the device and pass its absolute path in
+`WEBAPP_BUNDLE_FILE`:
+
+```bash
+cd; GIT_USER='OWNER' GIT_BRANCH='BRANCH' \
+  WEBAPP_BUNDLE_FILE="$HOME/webapp-build-0123456789.tar.gz" \
+  bash <(wget -qO- https://raw.githubusercontent.com/OWNER/RPi-Jukebox-RFID/BRANCH/installation/install-jukebox.sh)
+```
+
+The installer stops if the file name does not match the installed commit.
 
 ## Develop the Web App
 
