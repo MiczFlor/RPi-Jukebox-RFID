@@ -46,10 +46,43 @@ jobs:
       - name: Test library upload proxy and Samba defaults
         run: bash ./ci/installation/test_library_file_management_config.sh
 
+  # Pull requests install their head commit with the Web App bundle built here,
+  # so they need no bundle published by the contributor's fork. Other events
+  # download the published bundle like a real installation.
+  webapp_bundle:
+    name: 'Web App bundle'
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    outputs:
+      bundle_name: ${{ steps.bundle-webapp.outputs.bundle-name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The installer downloads the branch head, not the merge commit.
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Build Web App
+        uses: ./.github/actions/build-webapp
+
+      - name: Bundle Web App
+        id: bundle-webapp
+        uses: ./.github/actions/bundle-webapp
+
+      - name: Upload Web App bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: webapp-bundle
+          path: ${{ steps.bundle-webapp.outputs.bundle-path }}
+          if-no-files-found: error
+          retention-days: 2
+
   run_trixie_amd64:
     name: 'trixie amd64'
+    needs: [webapp_bundle]
+    if: ${{ !cancelled() && needs.webapp_bundle.result != 'failure' }}
     uses: ./.github/workflows/test_docker_debian_codename_sub_v3.yml
     with:
+      webapp_bundle_name: ${{ needs.webapp_bundle.outputs.bundle_name }}
       debian_codename: 'trixie'
       platform: linux/amd64
       test_scripts_json: >-
@@ -57,8 +90,11 @@ jobs:
 
   run_trixie_armv7:
     name: 'trixie armv7'
+    needs: [webapp_bundle]
+    if: ${{ !cancelled() && needs.webapp_bundle.result != 'failure' }}
     uses: ./.github/workflows/test_docker_debian_codename_sub_v3.yml
     with:
+      webapp_bundle_name: ${{ needs.webapp_bundle.outputs.bundle_name }}
       debian_codename: 'trixie'
       platform: linux/arm/v7
       test_scripts_json: >-
@@ -66,8 +102,11 @@ jobs:
 
   run_trixie_arm64:
     name: 'trixie arm64'
+    needs: [webapp_bundle]
+    if: ${{ !cancelled() && needs.webapp_bundle.result != 'failure' }}
     uses: ./.github/workflows/test_docker_debian_codename_sub_v3.yml
     with:
+      webapp_bundle_name: ${{ needs.webapp_bundle.outputs.bundle_name }}
       debian_codename: 'trixie'
       platform: linux/arm64
       test_scripts_json: >-
