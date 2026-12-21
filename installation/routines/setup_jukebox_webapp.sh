@@ -18,6 +18,27 @@ _jukebox_webapp_try_download() {
   download_from_url "${download_url}" "${tar_filename}"
 }
 
+# Use a bundle provided by the caller instead of downloading one, for example
+# the bundle that a pull request workflow built for the commit it installs.
+_jukebox_webapp_use_bundle_file() {
+  local bundle_name="$1"
+  local tar_filename="$2"
+
+  if [[ "${WEBAPP_BUNDLE_FILE}" != /* ]]; then
+    exit_on_error "WEBAPP_BUNDLE_FILE must be an absolute path: ${WEBAPP_BUNDLE_FILE}"
+  fi
+  if [[ "${WEBAPP_BUNDLE_FILE##*/}" != "${bundle_name}" ]]; then
+    exit_on_error "WEBAPP_BUNDLE_FILE is not the Web App bundle of the installed commit.
+Expected ${bundle_name}, got ${WEBAPP_BUNDLE_FILE##*/}."
+  fi
+  if [[ ! -f "${WEBAPP_BUNDLE_FILE}" || ! -r "${WEBAPP_BUNDLE_FILE}" ]]; then
+    exit_on_error "Cannot read WEBAPP_BUNDLE_FILE: ${WEBAPP_BUNDLE_FILE}"
+  fi
+
+  print_lc "    Using Web App bundle: ${WEBAPP_BUNDLE_FILE}"
+  cp "${WEBAPP_BUNDLE_FILE}" "${tar_filename}" || exit_on_error "Copying the Web App bundle failed"
+}
+
 _jukebox_webapp_download() {
   print_lc "  Downloading Web App"
   local jukebox_version
@@ -48,7 +69,10 @@ _jukebox_webapp_download() {
 
   cd "${INSTALLATION_PATH}/src/webapp" || exit_on_error
 
-  if [[ "$ENABLE_WEBAPP_PROD_DOWNLOAD" != "release-only" ]] \
+  if [[ -n "${WEBAPP_BUNDLE_FILE:-}" ]]; then
+    _jukebox_webapp_use_bundle_file "${bundle_name}" "${tar_filename}"
+    bundle_downloaded=true
+  elif [[ "$ENABLE_WEBAPP_PROD_DOWNLOAD" != "release-only" ]] \
       && _jukebox_webapp_try_download "${source_development_url}" "${tar_filename}"; then
     bundle_downloaded=true
   elif _jukebox_webapp_try_download "${source_release_url}" "${tar_filename}"; then
