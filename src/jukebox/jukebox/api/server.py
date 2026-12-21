@@ -430,6 +430,42 @@ class SpotifyAuthorizationHandler(JsonErrorHandler):
 
 
 @tornado.web.stream_request_body
+class SpotifyAuthorizationCompletionHandler(StreamingJsonHandler):
+    """Complete an authorization with the redirect address the user pasted into the Web App."""
+
+    def initialize(self, spotify_service, executor):
+        self.spotify_service = spotify_service
+        self.executor = executor
+
+    async def post(self):
+        from components.player.spotify import SpotifyError
+
+        if self.reject_oversized_body():
+            return
+        if self.spotify_service is None:
+            self.finish_service_error(SpotifyError(
+                'The Spotify integration is not available.',
+                status=503,
+                code='spotify_not_available',
+            ))
+            return
+        try:
+            redirect_url = self.json_body().get('redirect_url')
+            await tornado.ioloop.IOLoop.current().run_in_executor(
+                self.executor,
+                self.spotify_service.oauth.complete_from_redirect,
+                redirect_url,
+            )
+        except LibraryError as error:
+            self.finish_library_error(error)
+            return
+        except SpotifyError as error:
+            self.finish_service_error(error, default_status=400)
+            return
+        self.write(self.spotify_service.status())
+
+
+@tornado.web.stream_request_body
 class SpotifyLibraryHandler(StreamingJsonHandler):
     def initialize(self, spotify_service, executor):
         self.spotify_service = spotify_service
@@ -676,6 +712,11 @@ def make_application(
                 r'/api/v1/spotify/oauth/start',
                 SpotifyAuthorizationHandler,
                 {'spotify_service': spotify_service},
+            ),
+            (
+                r'/api/v1/spotify/oauth/complete',
+                SpotifyAuthorizationCompletionHandler,
+                {'spotify_service': spotify_service, 'executor': executor},
             ),
             (
                 r'/api/v1/spotify/library',

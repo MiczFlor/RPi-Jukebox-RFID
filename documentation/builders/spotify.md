@@ -36,7 +36,7 @@ PKCE.
    | Environment | Example redirect URI |
    | --- | --- |
    | Phoniebox with HTTPS | `https://phoniebox.example/api/v1/spotify/oauth/callback` |
-   | Phoniebox through an SSH tunnel | `http://127.0.0.1:3000/api/v1/spotify/oauth/callback` |
+   | Phoniebox without HTTPS (default) | `http://127.0.0.1:3000/api/v1/spotify/oauth/callback` |
    | Docker on the browser's computer | `http://127.0.0.1:3000/api/v1/spotify/oauth/callback` |
 
 Spotify permits plain HTTP for loopback addresses. Normal host names require
@@ -48,16 +48,26 @@ path must exactly match `players.spotify.redirect_uri`.
 ### Install
 
 For a new installation, follow the regular
-[Phoniebox installation guide](installation.md). When prompted:
+[Phoniebox installation guide](installation.md). Choose **Custom** as setup
+type and select **Spotify** in the extras. The installer then guides you
+through both credentials:
 
-1. Enable Spotify support.
-2. Enter the developer app Client ID.
-3. Register the displayed redirect URI in the Spotify dashboard and press
-   Enter to accept it. Enter a different URI only for custom HTTPS or tunnel
-   setups.
-4. Choose a distinct Spotify Connect device name for each box. For two boxes
-   that play simultaneously, pair and authorize each with its own Premium
-   account. Spotify allows one playback session per account.
+1. **Soloist API key**: create it at
+   <https://developer.spotify.com/dashboard/soloist> and paste it into the
+   hidden field. The installer stores it for the receiver and never writes it
+   to the log or the answer file. Leave the field empty to
+   [add the key after the installation](#pair-the-receiver).
+2. **Spotify developer app**: create it as described
+   [above](#create-the-spotify-developer-app) with the displayed redirect URI
+   and enter its Client ID.
+3. **Device name**: choose a distinct Spotify Connect name for each box. For
+   two boxes that play simultaneously, pair and authorize each with its own
+   Premium account. Spotify allows one playback session per account.
+
+To use a custom HTTPS redirect URI, set `SPOTIFY_REDIRECT_URI` in an
+[answer file](installation.md#install-without-questions). An answer file can
+also point to the Soloist API key with
+`SPOTIFY_SOLOIST_API_KEY_FILE=/path/to/file`.
 
 The installer downloads the current ARMv7, ARM64 or x86-64 Linux build directly
 from Spotify, logs its version and SHA-256 and enables the `soloist` user
@@ -84,7 +94,10 @@ Spotify app to pair it for the first time.
 
 ### Pair the receiver
 
-After a fresh install, sign in to the Pi as the installing user. Generate a
+If you entered the Soloist API key during the installation, skip to selecting
+the box in the Spotify app below.
+
+Otherwise sign in to the Pi as the installing user. Generate a
 [personal Soloist API key](https://developer.spotify.com/dashboard/soloist)
 and paste it at the hidden prompt:
 
@@ -101,21 +114,19 @@ the data directory, then repeat the commands above.
 
 ### Connect The Web API
 
-Open the Web App at the same origin used by the configured redirect URI, then
-select **Settings > Spotify > Connect** and complete authorization in the
-popup.
+Open the Web App in a browser on the same network, for example
+<http://PHONIEBOX_HOST.local>, select **Settings > Spotify > Connect** and
+sign in to Spotify in the new window.
 
-For a headless Phoniebox without HTTPS, create an SSH tunnel from the computer
-running the browser:
+With an HTTPS redirect URI, Spotify returns to the Phoniebox and the window
+closes by itself.
 
-```bash
-ssh -L 3000:127.0.0.1:80 USER@PHONIEBOX_HOST
-```
-
-Keep the tunnel open, browse to <http://127.0.0.1:3000>, and select
-**Connect**. Both the Spotify developer app and `jukebox.yaml` must use
-`http://127.0.0.1:3000/api/v1/spotify/oauth/callback`. Choose another local
-port in all three places if port 3000 is already in use.
+With the default `http://127.0.0.1:3000/api/v1/spotify/oauth/callback`,
+Spotify sends the browser to a loopback address on the browser's own computer
+after **Agree**. The window then shows a page that cannot be reached. Copy the
+full address from that window's address bar, paste it into the dialog in the
+Web App and select **Finish**. The Phoniebox accepts only an address that
+matches the configured redirect URI and a sign-in it started itself.
 
 ### Verify The Services
 

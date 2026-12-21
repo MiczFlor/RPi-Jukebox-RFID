@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlencode, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse, urlsplit
 
 import requests
 
@@ -27,6 +27,8 @@ SPOTIFY_SCOPES = (
     'user-read-currently-playing',
     'user-read-playback-state',
 )
+# Upper bound for a pasted redirect address (Spotify's codes and states are far shorter)
+MAX_REDIRECT_URL_LENGTH = 4096
 
 
 class SpotifyError(RuntimeError):
@@ -249,6 +251,57 @@ class SpotifyOAuth:
             'code_verifier': pending['verifier'],
         })
         self._store_tokens(tokens)
+
+    def complete_from_redirect(self, redirect_url):
+        """Complete the authorization with the address Spotify redirected the browser to.
+
+        A loopback redirect URI points to the computer that runs the browser, where nothing
+        answers. The Web App then asks the user to paste the address of that page.
+        """
+        if not isinstance(redirect_url, str) or not redirect_url.strip():
+            raise SpotifyError(
+                'Paste the complete address of the page Spotify opened.',
+                status=400,
+                code='invalid_redirect_url',
+            )
+        redirect_url = redirect_url.strip()
+        if len(redirect_url) > MAX_REDIRECT_URL_LENGTH:
+            raise SpotifyError(
+                'The pasted address is too long.',
+                status=400,
+                code='invalid_redirect_url',
+            )
+
+        expected = urlsplit(self.redirect_uri)
+        # Some browsers hide the scheme in the address bar
+        if '://' not in redirect_url:
+            redirect_url = f'{expected.scheme}://{redirect_url}'
+        received = urlsplit(redirect_url)
+        if ((received.scheme.lower(), received.netloc.lower(), received.path)
+                != (expected.scheme.lower(), expected.netloc.lower(), expected.path)):
+            raise SpotifyError(
+                f'The pasted address does not start with {self.redirect_uri}. '
+                'Paste the address of the page Spotify opened after you approved access.',
+                status=400,
+                code='redirect_url_mismatch',
+            )
+
+        params = parse_qs(received.query)
+        if 'error' in params:
+            raise SpotifyError(
+                f"Spotify did not grant access ({params['error'][0]}).",
+                status=400,
+                code='spotify_access_denied',
+            )
+        code = params.get('code', [])
+        state = params.get('state', [])
+        if len(code) != 1 or len(state) != 1:
+            raise SpotifyError(
+                'The pasted address does not contain the authorization values. Paste the complete address.',
+                status=400,
+                code='invalid_redirect_url',
+            )
+        self.complete(code[0], state[0])
 
     def disconnect(self):
         with self._lock:

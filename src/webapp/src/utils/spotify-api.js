@@ -36,6 +36,12 @@ const startSpotifyAuthorization = () => spotifyRequest('/oauth/start', {
   method: 'POST',
 });
 
+const completeSpotifyAuthorization = (redirectUrl) => spotifyRequest('/oauth/complete', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ redirect_url: redirectUrl }),
+});
+
 const disconnectSpotify = () => spotifyRequest('', {
   method: 'DELETE',
 });
@@ -69,6 +75,7 @@ const removeSpotifyLibraryItems = (uris) => spotifyRequest('/library/items', {
 export {
   SpotifyApiError,
   addSpotifyLibraryItem,
+  completeSpotifyAuthorization,
   disconnectSpotify,
   getSpotifyLibrary,
   getSpotifyStatus,

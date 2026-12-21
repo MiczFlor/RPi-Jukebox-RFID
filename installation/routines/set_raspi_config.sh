@@ -28,6 +28,29 @@ _run_set_raspi_config() {
       log "    On board audio seems to be off already. Not touching ${configFile}"
     fi
   fi
+
+  if [[ -n "$HIFIBERRY_BOARD" ]]; then
+    _set_hifiberry_overlay "$HIFIBERRY_BOARD"
+  fi
+}
+
+# Follows https://www.hifiberry.com/docs/software/configuring-linux-3-18-x/
+_set_hifiberry_overlay() {
+  local board="$1" configFile configFile_backup
+  configFile=$(get_boot_config_path)
+  log "  Enable HiFiBerry sound card '${board}'"
+  if grep -qxF "dtoverlay=${board}" "${configFile}"; then
+    log "    Overlay already set. Not touching ${configFile}"
+    return
+  fi
+  if grep -q "^dtoverlay=hifiberry-" "${configFile}"; then
+    configFile_backup="${configFile}.backup.hifiberry_$(date +%d.%m.%y_%H.%M.%S)"
+    log "    Backup ${configFile} --> ${configFile_backup}"
+    sudo cp "${configFile}" "${configFile_backup}"
+    sudo sed -i '/^dtoverlay=hifiberry-/d' "${configFile}"
+  fi
+  echo "dtoverlay=${board}" | sudo tee -a "${configFile}" > /dev/null \
+    || exit_on_error "Failed to add the HiFiBerry overlay to ${configFile}."
 }
 
 set_raspi_config() {
