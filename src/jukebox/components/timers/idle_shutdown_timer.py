@@ -38,6 +38,13 @@ def playback_active():
     return status['state'] == 'play'
 
 
+def recorder_active():
+    """Return whether the recorder is armed, recording, paused or saving."""
+    if not plugin.exists('recorder', 'get_state'):
+        return False
+    return plugin.call('recorder', 'get_state').get('state', 'idle') != 'idle'
+
+
 def ssh_activity():
     """Return whether an interactive SSH child process is active."""
     with os.scandir('/proc') as proc_entries:
@@ -126,6 +133,7 @@ class IdleShutdownTimer:
             clock=monotonic,
             playback_detector=playback_active,
             ssh_detector=ssh_activity,
+            recorder_detector=recorder_active,
             snapshotter=None,
             paths=None,
             check_interval=IDLE_CHECK_INTERVAL,
@@ -136,6 +144,7 @@ class IdleShutdownTimer:
         self._clock = clock
         self._playback_detector = playback_detector
         self._ssh_detector = ssh_detector
+        self._recorder_detector = recorder_detector
         self._paths = paths if paths is not None else self._default_paths()
         self._snapshotter = (
             snapshotter
@@ -411,6 +420,11 @@ class IdleShutdownTimer:
         ssh = False
         try:
             playback = bool(self._playback_detector())
+        except Exception as error:
+            detector_errors.append(error)
+        try:
+            # An active recorder session keeps the box awake like playback does
+            playback = bool(self._recorder_detector()) or playback
         except Exception as error:
             detector_errors.append(error)
         try:
