@@ -329,6 +329,21 @@
       "disconnect": "Disconnect",
       "refresh": "Refresh Spotify status",
       "popup-blocked": "Allow pop-ups to connect the Spotify account.",
+      "paste": {
+        "title": "Finish connecting Spotify",
+        "intro": "Spotify opened in a new window. Complete these steps there:",
+        "step-sign-in": "Sign in to Spotify and select Agree.",
+        "step-unreachable": "Your browser then shows a page that cannot be reached. That is expected.",
+        "step-copy": "Copy the full address from that window's address bar and paste it below.",
+        "field": "Address from the Spotify window",
+        "submit": "Finish",
+        "errors": {
+          "invalid_redirect_url": "This address does not contain a Spotify sign-in. Copy the full address after selecting Agree.",
+          "redirect_url_mismatch": "This address is not from the Spotify sign-in. Copy the address of the page that cannot be reached.",
+          "spotify_access_denied": "Spotify access was not granted. Select Connect to try again.",
+          "invalid_oauth_state": "This sign-in has expired or was already used. Select Connect to try again."
+        }
+      },
       "states": {
         "disabled": "Disabled",
         "not-configured": "Not configured",

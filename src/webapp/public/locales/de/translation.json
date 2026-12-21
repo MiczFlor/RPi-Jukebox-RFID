@@ -329,6 +329,21 @@
       "disconnect": "Trennen",
       "refresh": "Spotify-Status aktualisieren",
       "popup-blocked": "Pop-ups müssen für die Spotify-Verbindung erlaubt sein.",
+      "paste": {
+        "title": "Spotify-Verbindung abschließen",
+        "intro": "Spotify wurde in einem neuen Fenster geöffnet. Führe dort diese Schritte aus:",
+        "step-sign-in": "Melde dich bei Spotify an und wähle Zustimmen.",
+        "step-unreachable": "Dein Browser zeigt danach eine Seite, die nicht erreichbar ist. Das ist so gewollt.",
+        "step-copy": "Kopiere die vollständige Adresse aus der Adressleiste dieses Fensters und füge sie unten ein.",
+        "field": "Adresse aus dem Spotify-Fenster",
+        "submit": "Abschließen",
+        "errors": {
+          "invalid_redirect_url": "Diese Adresse enthält keine Spotify-Anmeldung. Kopiere die vollständige Adresse, nachdem du Zustimmen gewählt hast.",
+          "redirect_url_mismatch": "Diese Adresse stammt nicht von der Spotify-Anmeldung. Kopiere die Adresse der Seite, die nicht erreichbar ist.",
+          "spotify_access_denied": "Der Zugriff auf Spotify wurde nicht erlaubt. Wähle Verbinden, um es erneut zu versuchen.",
+          "invalid_oauth_state": "Diese Anmeldung ist abgelaufen oder wurde schon verwendet. Wähle Verbinden, um es erneut zu versuchen."
+        }
+      },
       "states": {
         "disabled": "Deaktiviert",
         "not-configured": "Nicht konfiguriert",

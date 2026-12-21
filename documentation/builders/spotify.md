@@ -36,7 +36,7 @@ PKCE.
    | Environment | Example redirect URI |
    | --- | --- |
    | Phoniebox with HTTPS | `https://phoniebox.example/api/v1/spotify/oauth/callback` |
-   | Phoniebox through an SSH tunnel | `http://127.0.0.1:3000/api/v1/spotify/oauth/callback` |
+   | Phoniebox without HTTPS (default) | `http://127.0.0.1:3000/api/v1/spotify/oauth/callback` |
    | Docker on the browser's computer | `http://127.0.0.1:3000/api/v1/spotify/oauth/callback` |
 
 Spotify permits plain HTTP for loopback addresses. Normal host names require
@@ -53,8 +53,7 @@ For a new installation, follow the regular
 1. Enable Spotify support.
 2. Enter the developer app Client ID.
 3. Register the displayed redirect URI in the Spotify dashboard and press
-   Enter to accept it. Enter a different URI only for custom HTTPS or tunnel
-   setups.
+   Enter to accept it. Enter a different URI only for custom HTTPS setups.
 4. Choose a distinct Spotify Connect device name for each box. For two boxes
    that play simultaneously, pair and authorize each with its own Premium
    account. Spotify allows one playback session per account.
@@ -100,21 +99,19 @@ the data directory, then repeat the commands above.
 
 ### Connect The Web API
 
-Open the Web App at the same origin used by the configured redirect URI, then
-select **Settings > Spotify > Connect** and complete authorization in the
-popup.
+Open the Web App in a browser on the same network, for example
+<http://PHONIEBOX_HOST.local>, select **Settings > Spotify > Connect** and
+sign in to Spotify in the new window.
 
-For a headless Phoniebox without HTTPS, create an SSH tunnel from the computer
-running the browser:
+With an HTTPS redirect URI, Spotify returns to the Phoniebox and the window
+closes by itself.
 
-```bash
-ssh -L 3000:127.0.0.1:80 USER@PHONIEBOX_HOST
-```
-
-Keep the tunnel open, browse to <http://127.0.0.1:3000>, and select
-**Connect**. Both the Spotify developer app and `jukebox.yaml` must use
-`http://127.0.0.1:3000/api/v1/spotify/oauth/callback`. Choose another local
-port in all three places if port 3000 is already in use.
+With the default `http://127.0.0.1:3000/api/v1/spotify/oauth/callback`,
+Spotify sends the browser to a loopback address on the browser's own computer
+after **Agree**. The window then shows a page that cannot be reached. Copy the
+full address from that window's address bar, paste it into the dialog in the
+Web App and select **Finish**. The Phoniebox accepts only an address that
+matches the configured redirect URI and a sign-in it started itself.
 
 ### Verify The Services
 

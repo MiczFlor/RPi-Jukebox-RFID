@@ -8,6 +8,7 @@ import {
 
 import {
   addSpotifyLibraryItem,
+  completeSpotifyAuthorization,
   disconnectSpotify,
   getSpotifyLibrary,
   getSpotifyStatus,
@@ -48,6 +49,23 @@ test('loads status, starts PKCE authorization, and disconnects', async () => {
     ['/api/v1/spotify', {}],
     ['/api/v1/spotify/oauth/start', { method: 'POST' }],
     ['/api/v1/spotify', { method: 'DELETE' }],
+  ]);
+});
+
+test('completes authorization with a pasted redirect address', async () => {
+  const redirectUrl = 'http://127.0.0.1:3000/api/v1/spotify/oauth/callback?code=c&state=s';
+  fetch.mockResolvedValueOnce(response({ connected: true }));
+
+  await expect(completeSpotifyAuthorization(redirectUrl)).resolves.toEqual({
+    connected: true,
+  });
+
+  expect(fetch.mock.calls).toEqual([
+    ['/api/v1/spotify/oauth/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ redirect_url: redirectUrl }),
+    }],
   ]);
 });
 

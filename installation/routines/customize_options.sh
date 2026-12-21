@@ -230,13 +230,10 @@ Basic Information page and enter it below."
     done
 
     if [[ "${SPOTIFY_REDIRECT_URI}" == "${SPOTIFY_DEFAULT_REDIRECT_URI}" ]]; then
-      print_c "After installation, run this command on the computer where
-you will open the Phoniebox Web App:
-
-ssh -L 3000:127.0.0.1:80 ${CURRENT_USER:-USER}@$(hostname).local
-
-Keep the SSH session open, browse to http://127.0.0.1:3000,
-then select Settings > Spotify > Connect."
+      print_c "After installation, open http://$(hostname).local in a browser
+and select Settings > Spotify > Connect. Spotify's sign-in ends
+on a page that cannot be reached. Copy that page's address into
+the Web App to finish connecting."
     fi
 
     print_c "Give each Phoniebox a distinct Spotify Connect device name.

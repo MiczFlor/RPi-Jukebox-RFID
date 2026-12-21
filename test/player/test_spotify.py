@@ -98,6 +98,65 @@ def test_pkce_authorization_stores_and_refreshes_tokens(tmp_path):
     assert json.loads(token_path.read_text())['refresh_token'] == 'refresh'
 
 
+LOOPBACK_REDIRECT_URI = 'http://127.0.0.1:3000/api/v1/spotify/oauth/callback'
+
+
+def _loopback_oauth(tmp_path, session):
+    return SpotifyOAuth(
+        'client-id',
+        LOOPBACK_REDIRECT_URI,
+        SpotifyTokenStore(tmp_path / 'spotify.json'),
+        session=session,
+        clock=lambda: 1000,
+    )
+
+
+def _pending_state(oauth):
+    return parse_qs(urlparse(oauth.authorization_url()).query)['state'][0]
+
+
+@pytest.mark.parametrize('prefix', [LOOPBACK_REDIRECT_URI, LOOPBACK_REDIRECT_URI.removeprefix('http://')])
+def test_pasted_redirect_completes_authorization(tmp_path, prefix):
+    session = FakeSession([FakeResponse({
+        'access_token': 'initial',
+        'refresh_token': 'refresh',
+        'expires_in': 60,
+    })])
+    oauth = _loopback_oauth(tmp_path, session)
+    state = _pending_state(oauth)
+
+    oauth.complete_from_redirect(f'  {prefix}?code=pasted-code&state={state}\n')
+
+    assert oauth.connected
+    token_request = session.calls[0][2]['data']
+    assert token_request['code'] == 'pasted-code'
+    assert token_request['redirect_uri'] == LOOPBACK_REDIRECT_URI
+
+
+@pytest.mark.parametrize('pasted, error_code', [
+    (None, 'invalid_redirect_url'),
+    ('   ', 'invalid_redirect_url'),
+    (LOOPBACK_REDIRECT_URI + '?code=' + 'x' * 5000, 'invalid_redirect_url'),
+    ('https://accounts.spotify.com/authorize?client_id=client-id&state=s', 'redirect_url_mismatch'),
+    ('http://127.0.0.1:4000/api/v1/spotify/oauth/callback?code=c&state=s', 'redirect_url_mismatch'),
+    (LOOPBACK_REDIRECT_URI + '?error=access_denied&state=s', 'spotify_access_denied'),
+    (LOOPBACK_REDIRECT_URI + '?state=s', 'invalid_redirect_url'),
+    (LOOPBACK_REDIRECT_URI + '?code=c1&code=c2&state=s', 'invalid_redirect_url'),
+    (LOOPBACK_REDIRECT_URI + '?code=c&state=unknown-state', 'invalid_oauth_state'),
+])
+def test_pasted_redirect_rejects_unusable_addresses(tmp_path, pasted, error_code):
+    session = FakeSession([])
+    oauth = _loopback_oauth(tmp_path, session)
+    _pending_state(oauth)
+
+    with pytest.raises(SpotifyError) as error:
+        oauth.complete_from_redirect(pasted)
+
+    assert error.value.code == error_code
+    assert session.calls == []
+    assert not oauth.connected
+
+
 def test_web_api_refreshes_once_after_an_unauthorized_response(tmp_path):
     token_store = SpotifyTokenStore(tmp_path / 'tokens.json')
     token_store.save({

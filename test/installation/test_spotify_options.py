@@ -65,9 +65,9 @@ def test_spotify_options_use_standard_redirect_uri_by_default():
     assert result.stdout.splitlines()[-1] == DEFAULT_REDIRECT_URI
     assert 'https://developer.spotify.com/dashboard' in result.stdout
     assert f'   {DEFAULT_REDIRECT_URI}' in result.stdout
-    assert 'ssh -L 3000:127.0.0.1:80 ' in result.stdout
-    assert 'browse to http://127.0.0.1:3000' in result.stdout
     assert 'Settings > Spotify > Connect' in result.stdout
+    assert "Copy that page's address" in result.stdout
+    assert 'ssh -L' not in result.stdout
 
 
 def test_spotify_options_accept_custom_redirect_uri():
@@ -77,7 +77,7 @@ def test_spotify_options_accept_custom_redirect_uri():
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines()[-1] == redirect_uri
     assert f'   {redirect_uri}' in result.stdout
-    assert 'ssh -L' not in result.stdout
+    assert "Copy that page's address" not in result.stdout
 
 
 def test_spotify_options_preserve_preconfigured_redirect_uri():
@@ -127,7 +127,7 @@ printf '%b\n' "${FIN_MESSAGE}"
     )
 
 
-def test_spotify_finish_message_explains_default_redirect_tunnel():
+def test_spotify_finish_message_explains_pasting_default_redirect():
     result = _spotify_finish_message(DEFAULT_REDIRECT_URI)
 
     assert result.returncode == 0, result.stderr
@@ -135,21 +135,19 @@ def test_spotify_finish_message_explains_default_redirect_tunnel():
     assert 'umask 077' in result.stdout
     assert 'setup-api-key' in result.stdout
     assert 'systemctl --user start soloist.service' in result.stdout
-    assert (
-        'ssh -L 3000:127.0.0.1:80 pi@test-phoniebox.local'
-        in result.stdout
-    )
-    assert 'browse to http://127.0.0.1:3000' in result.stdout
+    assert 'open http://test-phoniebox.local in a' in result.stdout
     assert 'Settings > Spotify > Connect' in result.stdout
+    assert "Copy that page's address" in result.stdout
+    assert 'ssh -L' not in result.stdout
 
 
-def test_spotify_finish_message_uses_custom_redirect_without_tunnel():
+def test_spotify_finish_message_uses_custom_redirect_origin():
     redirect_uri = 'https://phoniebox.example/api/v1/spotify/oauth/callback'
     result = _spotify_finish_message(redirect_uri)
 
     assert result.returncode == 0, result.stderr
     assert redirect_uri in result.stdout
-    assert 'ssh -L' not in result.stdout
+    assert "Copy that page's address" not in result.stdout
 
 
 def test_armv6_option_warns_and_disables_spotify_without_prompting():
