@@ -29,6 +29,11 @@ on:
           required: false
           type: string
           default: ubuntu-latest
+        webapp_bundle_name:
+          description: 'Web App bundle in the webapp-bundle artifact of this run; empty to download a published bundle'
+          required: false
+          type: string
+          default: ''
 
 env:
     TEST_USER_NAME: testuser
@@ -171,12 +176,21 @@ jobs:
       run: |
         docker load --input ${{ needs.build.outputs.image_file_name }}
 
+    - name: Artifact Download Web App bundle
+      if: ${{ inputs.webapp_bundle_name != '' }}
+      uses: actions/download-artifact@v4
+      with:
+        name: webapp-bundle
+        path: webapp-bundle
+
     # Run test
     - name: Run Test ${{ inputs.debian_codename }}-${{ env.TEST_USER_NAME }}-${{ matrix.test_script }}
       uses: tj-actions/docker-run@v2
       with:
         image: ${{ needs.build.outputs.image_tag_name }}
-        options: ${{ needs.build.outputs.docker_run_options }} --platform ${{ inputs.platform }} --user ${{ env.TEST_USER_NAME }} --init
+        options: >-
+          ${{ needs.build.outputs.docker_run_options }} --platform ${{ inputs.platform }} --user ${{ env.TEST_USER_NAME }} --init
+          ${{ inputs.webapp_bundle_name != '' && format('-v {0}/webapp-bundle:/webapp-bundle:ro -e WEBAPP_BUNDLE_FILE=/webapp-bundle/{1}', github.workspace, inputs.webapp_bundle_name) || '' }}
         name: ${{ matrix.test_script }}
         args: |
           ./${{ matrix.test_script }}
