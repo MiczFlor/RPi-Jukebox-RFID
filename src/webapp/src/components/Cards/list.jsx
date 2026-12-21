@@ -14,9 +14,31 @@ import {
 } from '@mui/material';
 
 import BookmarkIcon from '@mui/icons-material/Bookmark';
+import MicIcon from '@mui/icons-material/Mic';
 
-const CardsList = ({ cardsList }) => {
-  const { t } = useTranslation();
+import {
+  recordingFolderOfCard,
+  recordingLabel,
+  recordingsByFolder,
+} from '../Recordings/utils';
+
+const CardsList = ({ cardsList, recordings = [] }) => {
+  const { t, i18n } = useTranslation();
+  const byFolder = recordingsByFolder(recordings);
+
+  const describe = (card) => {
+    const folder = recordingFolderOfCard(card);
+    if (folder !== undefined) {
+      return recordingLabel(byFolder[folder], t, i18n?.language);
+    }
+
+    return card.from_alias
+      ? reject(
+          isNil,
+          [card.from_alias, card.action.args]
+        ).join(', ')
+      : card.func;
+  };
 
   const ListItemLink = (cardId) => {
     const card = cardsList[cardId];
@@ -32,24 +54,19 @@ const CardsList = ({ cardsList }) => {
     });
     EditCardLink.displayName = 'EditCardLink';
 
-    const description = card.from_alias
-      ? reject(
-          isNil,
-          [card.from_alias, card.action.args]
-        ).join(', ')
-      : card.func
+    const isRecording = recordingFolderOfCard(card) !== undefined;
 
     return (
       <ListItem disablePadding key={cardId}>
         <ListItemButton component={EditCardLink} nativeButton={false}>
           <ListItemAvatar>
             <Avatar>
-              <BookmarkIcon />
+              {isRecording ? <MicIcon /> : <BookmarkIcon />}
             </Avatar>
           </ListItemAvatar>
           <ListItemText
             primary={cardId}
-            secondary={description}
+            secondary={describe(card)}
           />
         </ListItemButton>
       </ListItem>

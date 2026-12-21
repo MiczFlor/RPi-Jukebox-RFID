@@ -12,6 +12,8 @@ import SelectAudio from './actions/audio';
 import { buildActionData } from '../utils';
 import SelectHost from './actions/host';
 import SelectSynchronisation from './actions/synchronisation';
+import SelectRecording from './actions/recordings';
+import CommandSelector from './command-selector';
 
 const ControlsSelector = ({
   actionData,
@@ -84,6 +86,20 @@ const ControlsSelector = ({
 
         {actionData.action === 'synchronisation' &&
           <SelectSynchronisation
+            actionData={actionData}
+            handleActionDataChange={handleActionDataChange}
+          />
+        }
+
+        {actionData.action === 'recordings' &&
+          <SelectRecording
+            actionData={actionData}
+            cardId={cardId}
+          />
+        }
+
+        {actionData.action === 'recorder' &&
+          <CommandSelector
             actionData={actionData}
             handleActionDataChange={handleActionDataChange}
           />
