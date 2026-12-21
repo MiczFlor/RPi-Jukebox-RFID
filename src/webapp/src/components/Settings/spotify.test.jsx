@@ -29,7 +29,9 @@ vi.mock('../../utils/spotify-api', () => ({
   startSpotifyAuthorization: vi.fn(),
 }));
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key }),
+  useTranslation: () => ({
+    t: (key, options) => (options?.device ? `${key}:${options.device}` : key),
+  }),
 }));
 
 const LOOPBACK_REDIRECT = 'http://127.0.0.1:3000/api/v1/spotify/oauth/callback';
@@ -40,6 +42,7 @@ const spotifyStatus = (overrides = {}) => ({
   configured: true,
   connected: false,
   redirect_uri: LOOPBACK_REDIRECT,
+  device_name: 'Living Room',
   ...overrides,
 });
 
@@ -94,8 +97,17 @@ test('completes a loopback authorization with the pasted address', async () => {
 
   expect(completeSpotifyAuthorization).toHaveBeenCalledWith(PASTED);
   expect(popup.close).toHaveBeenCalled();
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(await screen.findByText('settings.spotify.states.connected')).toBeInTheDocument();
+
+  // The receiver only plays after it was selected once in a Spotify app.
+  const pairing = await screen.findByRole('dialog', { name: 'settings.spotify.pair.title' });
+  expect(pairing).toHaveTextContent('settings.spotify.pair.step-device:Living Room');
+  await waitFor(() => expect(
+    screen.queryByRole('dialog', { name: 'settings.spotify.paste.title' }),
+  ).not.toBeInTheDocument());
+
+  await user.click(screen.getByRole('button', { name: 'settings.spotify.pair.done' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
 
 test('keeps the dialog open and explains a rejected address', async () => {
@@ -142,4 +154,23 @@ test('does not ask for an address when the redirect reaches the Phoniebox', asyn
 
   expect(startSpotifyAuthorization).toHaveBeenCalled();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('reminds to pair the receiver when the redirect reached the Phoniebox', async () => {
+  const user = userEvent.setup();
+  const direct = { redirect_uri: 'https://phoniebox.example/api/v1/spotify/oauth/callback' };
+  getSpotifyStatus.mockResolvedValue(spotifyStatus(direct));
+  startSpotifyAuthorization.mockImplementation(async () => {
+    getSpotifyStatus.mockResolvedValue(spotifyStatus({ ...direct, connected: true }));
+    return { authorization_url: 'https://accounts.spotify.com/authorize?state=xyz' };
+  });
+
+  render(<SettingsSpotify />);
+  await user.click(await screen.findByRole('button', { name: 'settings.spotify.connect' }));
+
+  const pairing = await screen.findByRole(
+    'dialog', { name: 'settings.spotify.pair.title' }, { timeout: 4000 },
+  );
+  expect(pairing).toHaveTextContent('settings.spotify.pair.step-device:Living Room');
+  expect(popup.close).toHaveBeenCalled();
 });
