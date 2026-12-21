@@ -120,3 +120,37 @@ def test_inactive_backend_does_not_publish_status(monkeypatch):
         'playerstatus',
         {'state': 'stop', 'provider': 'mpd'},
     )
+
+
+def test_update_rescans_everything_without_a_folder():
+    backend = mpd_backend()
+    backend.mpd_lock = nullcontext()
+    update = Mock(return_value='7')
+    backend.mpd_client = SimpleNamespace(update=update)
+
+    assert backend.update() == '7'
+
+    update.assert_called_once_with()
+
+
+def test_update_scopes_the_rescan_to_a_folder():
+    backend = mpd_backend()
+    backend.mpd_lock = nullcontext()
+    update = Mock(return_value='8')
+    backend.mpd_client = SimpleNamespace(update=update)
+
+    assert backend.update('Recordings') == '8'
+
+    update.assert_called_once_with('Recordings')
+
+
+def test_update_wait_waits_for_the_folder_rescan(monkeypatch):
+    backend = mpd_backend()
+    backend.mpd_lock = nullcontext()
+    backend.mpd_client = SimpleNamespace(update=Mock(return_value='9'))
+    waited = []
+    monkeypatch.setattr(backend, '_db_wait_for_update', waited.append)
+
+    assert backend.update_wait('Recordings') == '9'
+
+    assert waited == ['9']

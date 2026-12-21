@@ -390,3 +390,95 @@ def test_exit_closes_all_backends_in_reverse_registration_order():
     coordinator.register_backend('second', second)
 
     assert coordinator.exit() == [sentinel.second, sentinel.first]
+
+
+@pytest.mark.parametrize(
+    ('method', 'args'),
+    [
+        ('play', ()),
+        ('stop', ()),
+        ('pause', ()),
+        ('prev', ()),
+        ('next', ()),
+        ('seek', (5,)),
+        ('rewind', ()),
+        ('replay', ()),
+        ('toggle', ()),
+        ('replay_if_stopped', ()),
+        ('resume', ()),
+        ('play_single', ('album/song.mp3',)),
+        ('play_folder', ('album',)),
+        ('play_album', ('Artist', 'Album')),
+        ('queue_load', ('album',)),
+    ],
+)
+def test_playback_commands_notify_callbacks_before_the_backend(method, args):
+    events = []
+    backend = backend_with(**{method: Mock(side_effect=lambda *a: events.append('backend'))})
+    callbacks = Mock()
+    callbacks.run_callbacks.side_effect = lambda command: events.append(f'notify:{command}')
+    coordinator = PlayerCoordinator(playback_command_callbacks=callbacks)
+    coordinator.register_backend('mpd', backend)
+
+    getattr(coordinator, method)(*args)
+
+    assert events == [f'notify:{method}', 'backend']
+
+
+def test_play_card_notifies_callbacks_once():
+    callbacks = Mock()
+    backend = backend_with(is_second_swipe=Mock(return_value=False), play_folder=Mock())
+    coordinator = PlayerCoordinator(playback_command_callbacks=callbacks)
+    coordinator.register_backend('mpd', backend)
+
+    coordinator.play_card('Recordings/2026-12-21_153012')
+
+    callbacks.run_callbacks.assert_called_once_with('play_card')
+
+
+def test_switching_backends_notifies_but_reselecting_does_not():
+    callbacks = Mock()
+    coordinator = PlayerCoordinator(playback_command_callbacks=callbacks)
+    coordinator.register_backend('mpd', backend_with())
+    coordinator.register_backend('streaming', backend_with())
+
+    coordinator.select_backend('mpd')
+    callbacks.run_callbacks.assert_not_called()
+
+    coordinator.select_backend('streaming')
+    callbacks.run_callbacks.assert_called_once_with('select_backend')
+
+
+@pytest.mark.parametrize(
+    ('method', 'args'),
+    [
+        ('update', ()),
+        ('update_wait', ()),
+        ('shuffle', ()),
+        ('repeat', ()),
+        ('playerstatus', ()),
+        ('get_volume', ()),
+        ('set_volume', (3,)),
+    ],
+)
+def test_other_commands_do_not_notify(method, args):
+    callbacks = Mock()
+    coordinator = PlayerCoordinator(playback_command_callbacks=callbacks)
+    coordinator.register_backend('mpd', backend_with(**{method: Mock()}))
+
+    getattr(coordinator, method)(*args)
+
+    callbacks.run_callbacks.assert_not_called()
+
+
+def test_update_forwards_an_optional_folder():
+    update = Mock()
+    update_wait = Mock()
+    coordinator = PlayerCoordinator()
+    coordinator.register_backend('mpd', backend_with(update=update, update_wait=update_wait))
+
+    coordinator.update('Recordings')
+    coordinator.update_wait(folder='Recordings')
+
+    update.assert_called_once_with('Recordings')
+    update_wait.assert_called_once_with('Recordings')
