@@ -72,10 +72,13 @@ test.each([
 
 test('completes a loopback authorization with the pasted address', async () => {
   const user = userEvent.setup();
-  getSpotifyStatus
-    .mockResolvedValueOnce(spotifyStatus())
-    .mockResolvedValue(spotifyStatus({ connected: true }));
-  completeSpotifyAuthorization.mockResolvedValue(spotifyStatus({ connected: true }));
+  // Spotify only reports a connection once the pasted address completed the
+  // authorization; polling before that must keep the dialog open.
+  getSpotifyStatus.mockResolvedValue(spotifyStatus());
+  completeSpotifyAuthorization.mockImplementation(async () => {
+    getSpotifyStatus.mockResolvedValue(spotifyStatus({ connected: true }));
+    return spotifyStatus({ connected: true });
+  });
 
   render(<SettingsSpotify />);
   await user.click(await screen.findByRole('button', { name: 'settings.spotify.connect' }));
@@ -85,7 +88,8 @@ test('completes a loopback authorization with the pasted address', async () => {
   const submit = screen.getByRole('button', { name: 'settings.spotify.paste.submit' });
   expect(submit).toBeDisabled();
 
-  await user.type(screen.getByLabelText('settings.spotify.paste.field'), `  ${PASTED}  `);
+  await user.click(screen.getByLabelText('settings.spotify.paste.field'));
+  await user.paste(`  ${PASTED}  `);
   await user.click(submit);
 
   expect(completeSpotifyAuthorization).toHaveBeenCalledWith(PASTED);
@@ -104,10 +108,8 @@ test('keeps the dialog open and explains a rejected address', async () => {
 
   render(<SettingsSpotify />);
   await user.click(await screen.findByRole('button', { name: 'settings.spotify.connect' }));
-  await user.type(
-    await screen.findByLabelText('settings.spotify.paste.field'),
-    'https://accounts.spotify.com/authorize',
-  );
+  await user.click(await screen.findByLabelText('settings.spotify.paste.field'));
+  await user.paste('https://accounts.spotify.com/authorize');
   await user.click(screen.getByRole('button', { name: 'settings.spotify.paste.submit' }));
 
   expect(await screen.findByText('settings.spotify.paste.errors.redirect_url_mismatch'))
