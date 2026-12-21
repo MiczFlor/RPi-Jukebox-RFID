@@ -71,7 +71,7 @@ _system_check_screen() {
       lines+="  ${UI_MARK_OK}  ${text}"$'\n'
     else
       lines+="  ${UI_MARK_WARN}  ${text}"$'\n'
-      (( warnings++ ))
+      warnings=$((warnings + 1))
     fi
   done < <(system_check_lines)
   log "System check:

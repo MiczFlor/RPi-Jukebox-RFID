@@ -183,7 +183,7 @@ load_answer_file() {
   local file="$1" line key number=0 problems
 
   while IFS= read -r line || [[ -n "$line" ]]; do
-    (( number++ ))
+    number=$((number + 1))
     line="${line%$'\r'}"
     [[ "$line" =~ ^[[:space:]]*(#.*)?$ ]] && continue
     if [[ ! "$line" =~ ^([A-Z][A-Z0-9_]*)=(.*)$ ]]; then

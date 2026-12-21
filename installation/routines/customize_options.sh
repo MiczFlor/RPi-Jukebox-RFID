@@ -244,7 +244,7 @@ Write it down or choose your own:" "$AUTOHOTSPOT_PASSWORD"; then
         AUTOHOTSPOT_COUNTRYCODE=$UI_RESULT
         ;;
     esac
-    (( field++ ))
+    field=$((field + 1))
   done
 }
 
@@ -351,7 +351,7 @@ Give every Phoniebox its own name, for example 'Kids Room':" "$SPOTIFY_DEVICE_NA
         SPOTIFY_DEVICE_NAME=$UI_RESULT
         ;;
     esac
-    (( field++ ))
+    field=$((field + 1))
   done
 }
 
