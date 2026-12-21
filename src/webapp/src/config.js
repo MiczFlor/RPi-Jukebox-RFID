@@ -3,12 +3,15 @@ const PUBSUB_ENDPOINT = '/api/v1/events';
 
 const SUBSCRIPTIONS = [
   'batt_status',
+  'cards.database.has_changed',
   'core.plugins.loaded',
   'core.version',
   'core.started_at',
   'host.timer.cputemp',
   'host.temperature.cpu',
   'playerstatus',
+  'recorder.recordings.has_changed',
+  'recorder.state',
   'rfid.card_id',
   'timers.timer_fade_volume',
   'timers.timer_idle_shutdown',
@@ -33,6 +36,13 @@ const JUKEBOX_ACTIONS_MAP = {
       play_album: {},
       play_folder: {},
       play_single: {},
+    }
+  },
+
+  // Recordings
+  recordings: {
+    commands: {
+      play_recording: {},
     }
   },
 
@@ -74,6 +84,14 @@ const JUKEBOX_ACTIONS_MAP = {
     commands: {
       sync_rfidcards_all: {},
       sync_rfidcards_change_on_rfid_scan: {},
+    }
+  },
+
+  // Recorder
+  recorder: {
+    commands: {
+      recorder_start: {},
+      recorder_erase: {},
     }
   },
 }
