@@ -344,6 +344,14 @@
           "invalid_oauth_state": "This sign-in has expired or was already used. Select Connect to try again."
         }
       },
+      "pair": {
+        "title": "Pair the Phoniebox with Spotify",
+        "intro": "Spotify is connected. Before the Phoniebox can play Spotify, pair it once:",
+        "step-app": "Open the Spotify app on a phone or computer in the same network, signed in to the same Spotify Premium account.",
+        "step-device": "Start any song, select the devices icon and choose \"{{device}}\".",
+        "step-done": "As soon as the song plays on the Phoniebox, it stays paired. If it already plays Spotify, nothing else is needed.",
+        "done": "Done"
+      },
       "states": {
         "disabled": "Disabled",
         "not-configured": "Not configured",
