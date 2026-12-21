@@ -503,10 +503,13 @@ def rig(reader, monkeypatch):
     hardware.ReaderClass = FakeReader
     monkeypatch.setitem(sys.modules, 'components.rfid.hardware.fake_claim.fake_claim', hardware)
     cfg_rfid = jukebox.cfghandler.ConfigHandler('test_rfid')
-    cfg_rfid.config_dict({'rfid': {'readers': {'test': {'module': 'fake_claim', 'same_id_delay': 0}}}})
+    cfg_rfid.config_dict({'rfid': {'readers': {'test': {
+        'module': 'fake_claim', 'same_id_delay': 0,
+        'place_not_swipe': {'enabled': False, 'card_removal_action': {'alias': 'pause'}}}}}})
     monkeypatch.setattr(reader, 'cfg_rfid', cfg_rfid)
 
     result = SimpleNamespace(actions=[], published=[], callbacks=[])
+    monkeypatch.setattr(reader.plugs, 'loaded_as', lambda module_name: 'rfid')
     monkeypatch.setattr(reader.plugs, 'call_ignore_errors',
                         lambda *args, **kwargs: result.actions.append(args[:3]))
     monkeypatch.setattr(reader.publishing, 'get_publisher',

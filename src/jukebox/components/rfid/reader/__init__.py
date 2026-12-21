@@ -2,7 +2,7 @@ import logging
 import threading
 import time
 import importlib
-from typing import Callable
+from typing import Callable, Optional
 from enum import Enum
 
 import jukebox.plugs as plugs
@@ -54,6 +54,39 @@ class RfidCardDetectCallbacks(CallbackHandler):
 #: Callback handler instance for rfid_card_detect_callbacks events.
 #: See #RfidCardDetectCallbacks
 rfid_card_detect_callbacks: RfidCardDetectCallbacks = RfidCardDetectCallbacks('rfid_card_detect_callbacks', log)
+
+
+#: Optional single claimant that may consume card taps. See :func:`set_card_claimant`
+_card_claimant: Optional[Callable[[str, Optional[dict]], bool]] = None
+_card_claimant_lock = threading.Lock()
+
+
+def set_card_claimant(func: Optional[Callable[[str, Optional[dict]], bool]]) -> None:
+    """Install the card claimant, or remove it with None
+
+    The claimant is called for every accepted card tap, after the *received* callbacks and the card
+    database lookup and before the card action: ``func(card_id, card_entry) -> bool``. *card_entry*
+    is None for unknown cards. Returning True consumes the tap: the card ID is still published, but
+    no further callbacks and no card action run, and the tap does not arm the card removal action.
+    Exceptions are logged and count as False.
+
+    There is one claimant at a time. The recorder uses it while it waits for or records onto a card.
+    """
+    global _card_claimant
+    with _card_claimant_lock:
+        _card_claimant = func
+
+
+def _claim_card(card_id: str, card_entry, logger: logging.Logger) -> bool:
+    with _card_claimant_lock:
+        claimant = _card_claimant
+    if claimant is None:
+        return False
+    try:
+        return bool(claimant(card_id, card_entry))
+    except Exception:
+        logger.exception(f"Card claimant failed for card '{card_id}'; handling the card normally")
+        return False
 
 
 class CardRemovalTimerClass(threading.Thread):
@@ -184,7 +217,10 @@ class ReaderRunner(threading.Thread):
                         rfid_card_detect_callbacks.run_callbacks(card_id, RfidCardDetectState.received)
 
                         card_entry = cfg_cards.get(card_id, default=None)
-                        if card_entry is not None:
+                        if _claim_card(card_id, card_entry, self._logger):
+                            self._logger.info(f"Card '{card_id}' claimed by the card claimant")
+                            self.publisher.send(self.topic, card_id)
+                        elif card_entry is not None:
 
                             # (4) Decode card action
                             card_action = decode_card_command(card_entry, self._logger)
