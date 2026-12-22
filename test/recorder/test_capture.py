@@ -15,6 +15,18 @@ FAKE = [sys.executable, str(Path(__file__).with_name('fake_arecord.py'))]
 RATE = 1000
 
 
+def popen_with(**env):
+    return partial(subprocess.Popen, env={**os.environ, **env})
+
+
+def wait_for(condition, timeout=10.0):
+    """Poll *condition*: the fake arecord can start slowly, e.g. under CPU emulation in CI"""
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, 'condition not met in time'
+        time.sleep(0.02)
+
+
 def test_argv_requests_raw_mono_pcm():
     capture = Capture('hw:1,0', 22050)
     assert capture.argv(42) == [
@@ -29,7 +41,7 @@ def test_stop_keeps_the_audio_and_reports_no_exit(tmp_path):
 
     capture.start(raw, 10)
     assert capture.running
-    time.sleep(0.5)
+    wait_for(lambda: raw.stat().st_size > 0)
     capture.stop()
 
     assert not capture.running
@@ -38,16 +50,19 @@ def test_stop_keeps_the_audio_and_reports_no_exit(tmp_path):
     assert raw.stat().st_size > 0
 
 
-def test_resume_appends_to_the_same_file(tmp_path):
-    capture = Capture('default', RATE, command=FAKE)
+@pytest.mark.parametrize('start_delay', ['0', '0.5'], ids=['fast start', 'slow start'])
+def test_resume_appends_to_the_same_file(tmp_path, start_delay):
+    capture = Capture('default', RATE, command=FAKE, popen=popen_with(FAKE_ARECORD_START_DELAY=start_delay))
     raw = tmp_path / 'audio.raw'
 
     capture.start(raw, 10)
-    time.sleep(0.4)
+    wait_for(lambda: raw.stat().st_size > 0)
     capture.stop()
     first = raw.stat().st_size
+
     capture.start(raw, 10)
-    time.sleep(0.4)
+    assert raw.stat().st_size >= first
+    wait_for(lambda: raw.stat().st_size > first)
     capture.stop()
 
     assert raw.stat().st_size > first

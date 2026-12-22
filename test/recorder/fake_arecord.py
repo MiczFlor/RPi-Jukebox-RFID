@@ -1,6 +1,7 @@
 """Stand-in for arecord in tests: writes silence to stdout until SIGINT or the -d limit
 
 Set FAKE_ARECORD_EXIT to exit immediately with that exit code instead.
+Set FAKE_ARECORD_START_DELAY to start that many seconds late, like on a slow machine.
 """
 import os
 import signal
@@ -9,6 +10,7 @@ import time
 
 if 'FAKE_ARECORD_EXIT' in os.environ:
     sys.exit(int(os.environ['FAKE_ARECORD_EXIT']))
+time.sleep(float(os.environ.get('FAKE_ARECORD_START_DELAY', '0')))
 
 args = sys.argv[1:]
 limit = float(args[args.index('-d') + 1])
