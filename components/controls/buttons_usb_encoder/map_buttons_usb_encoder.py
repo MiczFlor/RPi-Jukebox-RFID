@@ -5,22 +5,10 @@ import sys
 sys.path.append(".")  # This command should be before imports of components
 
 from evdev import categorize, ecodes, KeyEvent
-from io_buttons_usb_encoder import current_device, write_button_map
+from io_buttons_usb_encoder import current_device, normalize_button_keycode, write_button_map
 import components.gpio_control.function_calls
 
 sys.path.append(".")
-
-
-def normalize_button_keycode(button_string):
-    """Join list or tuple evdev keycodes into one button-map key.
-
-    A tuple cannot be concatenated with "_args" (TypeError). isinstance
-    covers both list and tuple before that concatenation.
-    """
-    if isinstance(button_string, (list, tuple)):
-        return '-'.join(sorted(button_string))
-    return button_string
-
 
 try: # noqa C901
     functions = list(

@@ -54,3 +54,14 @@ def write_button_map(button_map):
     with open(button_map_path, 'w') as fp:
         json.dump(button_map, fp)
         fp.close()
+
+
+def normalize_button_keycode(button_string):
+    """Join list or tuple evdev keycodes into one button-map key.
+
+    A tuple cannot be concatenated with "_args" (TypeError). isinstance
+    covers both list and tuple before lookup or concatenation.
+    """
+    if isinstance(button_string, (list, tuple)):
+        return '-'.join(sorted(button_string))
+    return button_string
