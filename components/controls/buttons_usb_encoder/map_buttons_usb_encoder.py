@@ -5,11 +5,10 @@ import sys
 sys.path.append(".")  # This command should be before imports of components
 
 from evdev import categorize, ecodes, KeyEvent
-from io_buttons_usb_encoder import current_device, write_button_map
+from io_buttons_usb_encoder import current_device, normalize_button_keycode, write_button_map
 import components.gpio_control.function_calls
 
 sys.path.append(".")
-
 
 try: # noqa C901
     functions = list(
@@ -33,9 +32,7 @@ try: # noqa C901
                 if event.type == ecodes.EV_KEY:
                     keyevent = categorize(event)
                     if keyevent.keystate == KeyEvent.key_down:
-                        button_string = keyevent.keycode
-                        if type(button_string) is list:
-                            button_string = '-'.join(sorted(button_string))
+                        button_string = normalize_button_keycode(keyevent.keycode)
 
                         function_args = input('Type argument for function (just enter for none): ').strip()
                         if not function_args:

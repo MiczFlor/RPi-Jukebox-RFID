@@ -6,7 +6,7 @@ sys.path.append(".")  # This command should be before imports of components
 
 import logging
 from evdev import categorize, ecodes, KeyEvent
-from io_buttons_usb_encoder import button_map, current_device
+from io_buttons_usb_encoder import button_map, current_device, normalize_button_keycode
 from components.gpio_control.function_calls import phoniebox_function_calls
 
 sys.path.append(".")
@@ -20,9 +20,7 @@ try:
         if event.type == ecodes.EV_KEY:
             keyevent = categorize(event)
             if keyevent.keystate == KeyEvent.key_down:
-                button_string = keyevent.keycode
-                if type(button_string) is list:
-                    button_string = '-'.join(sorted(button_string))
+                button_string = normalize_button_keycode(keyevent.keycode)
                 try:
                     function_name = button_map[button_string]
                     function_args = button_map[button_string + "_args"]
