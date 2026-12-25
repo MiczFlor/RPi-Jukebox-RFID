@@ -37,43 +37,117 @@ function pb_wifi_valid_text(string $val, int $minLen, int $maxLen): bool {
     return true;
 }
 
-$wifiNotice = '';
-$wifiError = '';
-$helperScript = realpath(rtrim((string)($conf['scripts_abs'] ?? ''), '/') . '/helperscripts/inc.networkHelper.sh');
-
-if (isset($_POST['submitWifi']) && $_POST['submitWifi'] === 'submit') {
-    $newSsid = isset($_POST['WIFIssid_new']) ? trim((string)$_POST['WIFIssid_new']) : '';
-    $newPass = isset($_POST['WIFIpass_new']) ? (string)$_POST['WIFIpass_new'] : '';
-    $newPrioRaw = isset($_POST['WIFIprio_new']) ? trim((string)$_POST['WIFIprio_new']) : '0';
-
-    if ($newSsid === '' && $newPass === '') {
-        $wifiError = 'Enter an SSID and password (8-63 characters) to add a Wi-Fi network.';
-    } elseif (!pb_wifi_valid_text($newSsid, 1, 32) || $newSsid[0] === '-') {
-        $wifiError = 'Invalid SSID (1-32 printable characters, cannot start with "-").';
-    } elseif (!pb_wifi_valid_text($newPass, 8, 63)) {
-        $wifiError = 'Invalid password (must be 8-63 printable characters).';
-    } elseif (!ctype_digit($newPrioRaw) || (int)$newPrioRaw < 0 || (int)$newPrioRaw > 100) {
-        $wifiError = 'Priority must be an integer between 0 and 100.';
-    } elseif ($helperScript === false) {
-        $wifiError = 'Network helper script not found.';
-    } else {
-        $prio = (string)(int)$newPrioRaw;
-        // Pass user values strictly as argv positional parameters ($2-$4), never interpolated into the command string.
-        list($addRc) = pb_wifi_run([
-            'sudo', 'bash', '-c',
-            'source "$1" && add_wireless_network wlan0 "$2" "$3" "$4"',
-            '_',
-            $helperScript,
-            $newSsid,
-            $newPass,
-            $prio,
-        ]);
-        if ($addRc === 0) {
-            $wifiNotice = 'Saved Wi-Fi network "' . $newSsid . '" (priority ' . $prio . ').';
+function pb_wifi_split_nmcli_terse(string $line): array {
+    $fields = [];
+    $cur = '';
+    $len = strlen($line);
+    for ($i = 0; $i < $len; $i++) {
+        $ch = $line[$i];
+        if ($ch === '\\' && $i + 1 < $len) {
+            $cur .= $line[$i + 1];
+            $i++;
+        } elseif ($ch === ':') {
+            $fields[] = $cur;
+            $cur = '';
         } else {
-            $wifiError = 'Failed to add Wi-Fi network.';
+            $cur .= $ch;
         }
     }
+    $fields[] = $cur;
+    return $fields;
+}
+
+function pb_wifi_list_networks(string $activeEssid): array {
+    $networks = [];
+
+    // 1) NetworkManager (enumerate by UUID and fetch 802-11-wireless.ssid without --show-secrets)
+    list($nmRc, $nmOut) = pb_wifi_run([
+        'nmcli', '-t', '-f', 'UUID,NAME,TYPE,ACTIVE', 'connection', 'show',
+    ]);
+    if ($nmRc === 0 && $nmOut !== '') {
+        foreach (explode("\n", trim($nmOut)) as $line) {
+            if ($line === '') {
+                continue;
+            }
+            $parts = pb_wifi_split_nmcli_terse($line);
+            if (count($parts) < 4 || $parts[2] !== '802-11-wireless') {
+                continue;
+            }
+            $uuid = $parts[0];
+            $connName = $parts[1];
+            if ($uuid === '') {
+                continue;
+            }
+            $isActive = ($parts[3] === 'yes');
+            $ssid = '';
+            $prio = 0;
+
+            list($detRc, $detOut) = pb_wifi_run([
+                'nmcli', '-t', '-f', '802-11-wireless.ssid,connection.autoconnect-priority',
+                'connection', 'show', 'uuid', $uuid,
+            ]);
+            if ($detRc === 0 && $detOut !== '') {
+                foreach (explode("\n", trim($detOut)) as $detLine) {
+                    if ($detLine === '') {
+                        continue;
+                    }
+                    $kv = pb_wifi_split_nmcli_terse($detLine);
+                    if (count($kv) < 2) {
+                        continue;
+                    }
+                    if ($kv[0] === '802-11-wireless.ssid') {
+                        $ssid = $kv[1];
+                    } elseif ($kv[0] === 'connection.autoconnect-priority' && is_numeric($kv[1])) {
+                        $prio = (int)$kv[1];
+                    }
+                }
+            }
+            if ($ssid === '') {
+                continue;
+            }
+            if (!$isActive && $activeEssid !== '' && $ssid === $activeEssid) {
+                $isActive = true;
+            }
+            $networks[$uuid] = [
+                'ssid' => $ssid,
+                'name' => $connName,
+                'prio' => $prio,
+                'active' => $isActive,
+            ];
+        }
+    }
+
+    // 2) Legacy dhcpcd / wpa_supplicant fallback (anchored exact keys only — never reads psk or #psk comments)
+    if (empty($networks) && is_file('/etc/wpa_supplicant/wpa_supplicant.conf')) {
+        $awkProgram = '/^[[:space:]]*network=[[:space:]]*\{/{in_blk=1; ssid=""; prio=0; next} '
+            . 'in_blk && /^[[:space:]]*ssid=".*"[[:space:]]*$/{s=$0; sub(/^[[:space:]]*ssid="/,"",s); sub(/"[[:space:]]*$/,"",s); ssid=s; next} '
+            . 'in_blk && /^[[:space:]]*priority=[[:space:]]*[0-9]+[[:space:]]*$/{p=$0; sub(/^[[:space:]]*priority=[[:space:]]*/,"",p); sub(/[[:space:]]*$/,"",p); prio=p+0; next} '
+            . 'in_blk && /^[[:space:]]*\}[[:space:]]*$/{if(ssid!="") print ssid "\t" prio; in_blk=0}';
+        list($wpaRc, $wpaOut) = pb_wifi_run([
+            'sudo', 'awk',
+            $awkProgram,
+            '/etc/wpa_supplicant/wpa_supplicant.conf',
+        ]);
+        if ($wpaRc === 0 && $wpaOut !== '') {
+            foreach (explode("\n", trim($wpaOut)) as $idx => $line) {
+                if ($line === '' || strpos($line, "\t") === false) {
+                    continue;
+                }
+                list($ssid, $prioRaw) = explode("\t", $line, 2);
+                if ($ssid === '') {
+                    continue;
+                }
+                $networks['wpa-' . $idx] = [
+                    'ssid' => $ssid,
+                    'name' => $ssid,
+                    'prio' => (int)$prioRaw,
+                    'active' => ($activeEssid !== '' && $ssid === $activeEssid),
+                ];
+            }
+        }
+    }
+
+    return $networks;
 }
 
 // Read active SSID safely (no shell).
@@ -83,54 +157,55 @@ if ($iwRc === 0) {
     $active_essid = trim($iwOut);
 }
 
-// List configured Wi-Fi profiles (metadata only — never secrets).
-$networks = [];
+// Load existing Wi-Fi profiles (metadata only — never secrets) before handling POST so duplicates can be rejected.
+$networks = pb_wifi_list_networks($active_essid);
 
-// 1) NetworkManager (no --show-secrets)
-list($nmRc, $nmOut) = pb_wifi_run([
-    'nmcli', '-t', '-f', 'NAME,TYPE,ACTIVE,AUTOCONNECT-PRIORITY', 'connection', 'show',
-]);
-if ($nmRc === 0 && $nmOut !== '') {
-    foreach (explode("\n", trim($nmOut)) as $line) {
-        if ($line === '') {
-            continue;
+$wifiNotice = '';
+$wifiError = '';
+$helperScript = realpath(rtrim((string)($conf['scripts_abs'] ?? ''), '/') . '/helperscripts/inc.networkHelper.sh');
+
+if (isset($_POST['submitWifi']) && $_POST['submitWifi'] === 'submit') {
+    $newSsid = isset($_POST['WIFIssid_new']) ? trim((string)$_POST['WIFIssid_new']) : '';
+    $newPass = isset($_POST['WIFIpass_new']) ? (string)$_POST['WIFIpass_new'] : '';
+    $newPrioRaw = isset($_POST['WIFIprio_new']) ? trim((string)$_POST['WIFIprio_new']) : '0';
+
+    $isDuplicate = false;
+    foreach ($networks as $existingNet) {
+        if ($existingNet['ssid'] === $newSsid || ($existingNet['name'] ?? '') === $newSsid) {
+            $isDuplicate = true;
+            break;
         }
-        $parts = preg_split('/(?<!\\\\):/', $line);
-        if (count($parts) < 4 || $parts[1] !== '802-11-wireless') {
-            continue;
-        }
-        $name = str_replace('\\:', ':', $parts[0]);
-        $isActive = ($parts[2] === 'yes') || ($active_essid !== '' && $name === $active_essid);
-        $prio = is_numeric($parts[3]) ? (int)$parts[3] : 0;
-        $networks[$name] = [
-            'ssid' => $name,
-            'prio' => $prio,
-            'active' => $isActive,
-        ];
     }
-}
 
-// 2) Legacy dhcpcd / wpa_supplicant fallback (reads only ssid and priority, never psk)
-if (empty($networks) && is_file('/etc/wpa_supplicant/wpa_supplicant.conf')) {
-    list($wpaRc, $wpaOut) = pb_wifi_run([
-        'sudo', 'awk',
-        '/^network=\{/{in_blk=1; ssid=""; prio=0} in_blk && /ssid=/{s=$0; sub(/^.*ssid="/,"",s); sub(/".*$/,"",s); ssid=s} in_blk && /priority=/{p=$0; sub(/^.*priority=/,"",p); gsub(/[^0-9]/,"",p); prio=p+0} in_blk && /^\}/{if(ssid!="") print ssid "\t" prio; in_blk=0}',
-        '/etc/wpa_supplicant/wpa_supplicant.conf',
-    ]);
-    if ($wpaRc === 0 && $wpaOut !== '') {
-        foreach (explode("\n", trim($wpaOut)) as $line) {
-            if ($line === '' || strpos($line, "\t") === false) {
-                continue;
-            }
-            list($name, $prioRaw) = explode("\t", $line, 2);
-            if ($name === '') {
-                continue;
-            }
-            $networks[$name] = [
-                'ssid' => $name,
-                'prio' => (int)$prioRaw,
-                'active' => ($active_essid !== '' && $name === $active_essid),
-            ];
+    if ($newSsid === '' && $newPass === '') {
+        $wifiError = 'Enter an SSID and password (8-63 characters) to add a Wi-Fi network.';
+    } elseif (!pb_wifi_valid_text($newSsid, 1, 32) || $newSsid[0] === '-') {
+        $wifiError = 'Invalid SSID (1-32 printable characters, cannot start with "-").';
+    } elseif (!pb_wifi_valid_text($newPass, 8, 63)) {
+        $wifiError = 'Invalid password (must be 8-63 printable characters).';
+    } elseif (!ctype_digit($newPrioRaw) || (int)$newPrioRaw < 0 || (int)$newPrioRaw > 100) {
+        $wifiError = 'Priority must be an integer between 0 and 100.';
+    } elseif ($isDuplicate) {
+        $wifiError = 'A Wi-Fi profile for "' . $newSsid . '" already exists. Remove or update it on the device before re-adding.';
+    } elseif ($helperScript === false) {
+        $wifiError = 'Network helper script not found.';
+    } else {
+        $prio = (string)(int)$newPrioRaw;
+        // Pass user values strictly as argv positional parameters ($2-$4) with errexit (-e) so write failures propagate.
+        list($addRc) = pb_wifi_run([
+            'sudo', 'bash', '-ec',
+            'source "$1" && add_wireless_network wlan0 "$2" "$3" "$4"',
+            '_',
+            $helperScript,
+            $newSsid,
+            $newPass,
+            $prio,
+        ]);
+        if ($addRc === 0) {
+            $wifiNotice = 'Saved Wi-Fi network "' . $newSsid . '" (priority ' . $prio . ').';
+            $networks = pb_wifi_list_networks($active_essid);
+        } else {
+            $wifiError = 'Failed to add Wi-Fi network.';
         }
     }
 }

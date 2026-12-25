@@ -1,14 +1,17 @@
 <?php
 namespace JukeBox\Api;
 
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 
-require_once __DIR__ . '/../../../htdocs/api/common.php';
-
+#[RunTestsInSeparateProcesses]
+#[PreserveGlobalState(false)]
 class AudioFileValidationTest extends TestCase {
     private string $tmpRoot;
 
     protected function setUp(): void {
+        require_once __DIR__ . '/../../../htdocs/api/common.php';
         $this->tmpRoot = sys_get_temp_dir() . '/phoniebox-audio-test-' . bin2hex(random_bytes(4));
         mkdir($this->tmpRoot . '/Album One', 0755, true);
         mkdir($this->tmpRoot . '/סיפורים', 0755, true);
