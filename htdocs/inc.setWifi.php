@@ -1,195 +1,225 @@
 <?php
+/**
+ * Wi-Fi network settings panel.
+ * - Uses proc_open() argv arrays (no shell interpolation of user input).
+ * - Supports both NetworkManager and dhcpcd/wpa_supplicant via inc.networkHelper.sh.
+ * - Never reads or renders stored Wi-Fi passwords into HTML.
+ * - Preserves existing saved networks and allows safely adding a new WPA-PSK profile.
+ */
 
-$active_essid = trim(exec("iwconfig wlan0 | grep ESSID | cut -d ':' -f 2"),'"');
-/*
-* Reconfigure all entries from UI
-*/
-unset($exec);
-if(isset($_POST["submitWifi"]) && $_POST["submitWifi"] == "submit") {
-    // make multiline bash
-    $exec  = "bash -e <<'END'\n";
-    $exec .= "source ".$conf['scripts_abs']."/helperscripts/inc.networkHelper.sh\n";
-    $exec .= "clear_wireless_networks\n";
-
-    $tempPOST = $_POST;
-    $_POST=array(); //clear
-    foreach ( $tempPOST as $post_key => $post_value ) {
-        unset($temp_ssid);
-        unset($temp_pass);
-        unset($temp_prio);
-        if ( substr(trim($post_key), 0, 9) == "WIFIssid_" ) {
-            $temp_ssid = trim($post_value);
-            $post_key = "WIFIpass_".substr(trim($post_key), 9);
-            $post_value = $tempPOST[$post_key];
-            $temp_pass = trim($post_value);
-            $post_key = "WIFIprio_".substr(trim($post_key), 9);
-            $post_value = $tempPOST[$post_key];
-            $temp_prio = trim($post_value);
-
-            if (isset($temp_ssid) && $temp_ssid != "" && isset($temp_pass) && strlen($temp_pass) >= 8) {
-                if(!isset($temp_prio) || !is_numeric($temp_prio)) {
-                    $temp_prio = 0;
-                }
-                $exec .= "add_wireless_network wlan0 ".$temp_ssid." ".$temp_pass." ".$temp_prio."\n";
-            }
-        }
+function pb_wifi_run(array $argv): array {
+    $spec = [
+        0 => ['pipe', 'r'],
+        1 => ['pipe', 'w'],
+        2 => ['pipe', 'w'],
+    ];
+    $proc = @proc_open($argv, $spec, $pipes);
+    if (!is_resource($proc)) {
+        return [1, '', 'Failed to launch process'];
     }
-
-    $exec .= "END\n";
-    exec("sudo bash -c '". $exec . "'");
+    fclose($pipes[0]);
+    $stdout = stream_get_contents($pipes[1]);
+    $stderr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $rc = proc_close($proc);
+    return [$rc, (string)$stdout, (string)$stderr];
 }
 
-/*
-* get all configured wifis
-*/
-$network_confs_shell = shell_exec("sudo bash -c 'source ".$conf['scripts_abs']."/helperscripts/inc.networkHelper.sh && get_wireless_networks'");
-$network_confs = explode(' ',$network_confs_shell);
+function pb_wifi_valid_text(string $val, int $minLen, int $maxLen): bool {
+    $len = strlen($val);
+    if ($len < $minLen || $len > $maxLen) {
+        return false;
+    }
+    if (preg_match('/[\x00-\x1F\x7F]/', $val) === 1) {
+        return false;
+    }
+    return true;
+}
 
-$networks = array();
-foreach($network_confs as $line){
-    unset($temp_ssid);
-    unset($temp_pass);
-    unset($temp_prio);
-	unset($temp_active);
+$wifiNotice = '';
+$wifiError = '';
+$helperScript = realpath(rtrim((string)($conf['scripts_abs'] ?? ''), '/') . '/helperscripts/inc.networkHelper.sh');
 
-    $network_conf = explode(':',$line);
-    $temp_ssid = trim($network_conf[0]);
-    $temp_pass = trim($network_conf[1]);
-    $temp_prio = trim($network_conf[2]);
-	$temp_active = isset($active_essid) && $temp_ssid == $active_essid;
+if (isset($_POST['submitWifi']) && $_POST['submitWifi'] === 'submit') {
+    $newSsid = isset($_POST['WIFIssid_new']) ? trim((string)$_POST['WIFIssid_new']) : '';
+    $newPass = isset($_POST['WIFIpass_new']) ? (string)$_POST['WIFIpass_new'] : '';
+    $newPrioRaw = isset($_POST['WIFIprio_new']) ? trim((string)$_POST['WIFIprio_new']) : '0';
 
-    if(isset($temp_ssid) && $temp_ssid != "" && isset($temp_pass) && $temp_pass != "") {
-		if(!isset($temp_prio) || !is_numeric($temp_prio)) {
-			$temp_prio = 0;
-		}
-        $temp_entry = array($temp_ssid => [ $temp_pass, $temp_prio, $temp_active ]);
-        # use different methods to have the same behavior: the data of the first appearance are kept, following will be ignored
-        if($temp_active) {
-            $networks = array_merge($temp_entry, $networks);
+    if ($newSsid === '' && $newPass === '') {
+        $wifiError = 'Enter an SSID and password (8-63 characters) to add a Wi-Fi network.';
+    } elseif (!pb_wifi_valid_text($newSsid, 1, 32) || $newSsid[0] === '-') {
+        $wifiError = 'Invalid SSID (1-32 printable characters, cannot start with "-").';
+    } elseif (!pb_wifi_valid_text($newPass, 8, 63)) {
+        $wifiError = 'Invalid password (must be 8-63 printable characters).';
+    } elseif (!ctype_digit($newPrioRaw) || (int)$newPrioRaw < 0 || (int)$newPrioRaw > 100) {
+        $wifiError = 'Priority must be an integer between 0 and 100.';
+    } elseif ($helperScript === false) {
+        $wifiError = 'Network helper script not found.';
+    } else {
+        $prio = (string)(int)$newPrioRaw;
+        // Pass user values strictly as argv positional parameters ($2-$4), never interpolated into the command string.
+        list($addRc) = pb_wifi_run([
+            'sudo', 'bash', '-c',
+            'source "$1" && add_wireless_network wlan0 "$2" "$3" "$4"',
+            '_',
+            $helperScript,
+            $newSsid,
+            $newPass,
+            $prio,
+        ]);
+        if ($addRc === 0) {
+            $wifiNotice = 'Saved Wi-Fi network "' . $newSsid . '" (priority ' . $prio . ').';
         } else {
-            $networks = $networks + $temp_entry;
+            $wifiError = 'Failed to add Wi-Fi network.';
         }
     }
 }
-unset($temp_ssid);
-unset($temp_pass);
-unset($temp_prio);
 
+// Read active SSID safely (no shell).
+$active_essid = '';
+list($iwRc, $iwOut) = pb_wifi_run(['iwgetid', '-r']);
+if ($iwRc === 0) {
+    $active_essid = trim($iwOut);
+}
+
+// List configured Wi-Fi profiles (metadata only — never secrets).
+$networks = [];
+
+// 1) NetworkManager (no --show-secrets)
+list($nmRc, $nmOut) = pb_wifi_run([
+    'nmcli', '-t', '-f', 'NAME,TYPE,ACTIVE,AUTOCONNECT-PRIORITY', 'connection', 'show',
+]);
+if ($nmRc === 0 && $nmOut !== '') {
+    foreach (explode("\n", trim($nmOut)) as $line) {
+        if ($line === '') {
+            continue;
+        }
+        $parts = preg_split('/(?<!\\\\):/', $line);
+        if (count($parts) < 4 || $parts[1] !== '802-11-wireless') {
+            continue;
+        }
+        $name = str_replace('\\:', ':', $parts[0]);
+        $isActive = ($parts[2] === 'yes') || ($active_essid !== '' && $name === $active_essid);
+        $prio = is_numeric($parts[3]) ? (int)$parts[3] : 0;
+        $networks[$name] = [
+            'ssid' => $name,
+            'prio' => $prio,
+            'active' => $isActive,
+        ];
+    }
+}
+
+// 2) Legacy dhcpcd / wpa_supplicant fallback (reads only ssid and priority, never psk)
+if (empty($networks) && is_file('/etc/wpa_supplicant/wpa_supplicant.conf')) {
+    list($wpaRc, $wpaOut) = pb_wifi_run([
+        'sudo', 'awk',
+        '/^network=\{/{in_blk=1; ssid=""; prio=0} in_blk && /ssid=/{s=$0; sub(/^.*ssid="/,"",s); sub(/".*$/,"",s); ssid=s} in_blk && /priority=/{p=$0; sub(/^.*priority=/,"",p); gsub(/[^0-9]/,"",p); prio=p+0} in_blk && /^\}/{if(ssid!="") print ssid "\t" prio; in_blk=0}',
+        '/etc/wpa_supplicant/wpa_supplicant.conf',
+    ]);
+    if ($wpaRc === 0 && $wpaOut !== '') {
+        foreach (explode("\n", trim($wpaOut)) as $line) {
+            if ($line === '' || strpos($line, "\t") === false) {
+                continue;
+            }
+            list($name, $prioRaw) = explode("\t", $line, 2);
+            if ($name === '') {
+                continue;
+            }
+            $networks[$name] = [
+                'ssid' => $name,
+                'prio' => (int)$prioRaw,
+                'active' => ($active_essid !== '' && $name === $active_essid),
+            ];
+        }
+    }
+}
+
+$networkList = array_values($networks);
+usort($networkList, function ($a, $b) {
+    if ($a['active'] !== $b['active']) {
+        return $a['active'] ? -1 : 1;
+    }
+    return $b['prio'] <=> $a['prio'];
+});
 ?>
 
-<form name='wifi' method='post' action='<?php print $_SERVER['PHP_SELF']; ?>'>
+<form name="wifi" method="post" action="<?php print htmlspecialchars((string)$_SERVER['PHP_SELF'], ENT_QUOTES, 'UTF-8'); ?>">
     <fieldset>
         <!-- Form Name -->
-        <legend><?php print $lang['globalWifiNetwork']; ?></legend>
+        <legend><?php print htmlspecialchars((string)($lang['globalWifiNetwork'] ?? 'Wi-Fi Networks'), ENT_QUOTES, 'UTF-8'); ?></legend>
 <?php
-    if(isset($exec)) {
-        print '
-        <div class="alert alert-info">
-        '.$lang['settingsWifiRestart'].'
-        </div>';
-    }
-    if(isset($active_essid) && $active_essid != "") {
-        print '
-        <div class="alert alert-info">
-        '.$lang['globalSSID'].': '.$active_essid.'
-        </div>';
-    }
+if ($wifiNotice !== '') {
+    print '<div class="alert alert-success">' . htmlspecialchars($wifiNotice, ENT_QUOTES, 'UTF-8') . '</div>';
+}
+if ($wifiError !== '') {
+    print '<div class="alert alert-danger">' . htmlspecialchars($wifiError, ENT_QUOTES, 'UTF-8') . '</div>';
+}
+if ($active_essid !== '') {
+    print '<div class="alert alert-info">'
+        . htmlspecialchars((string)($lang['globalSSID'] ?? 'SSID'), ENT_QUOTES, 'UTF-8')
+        . ': ' . htmlspecialchars($active_essid, ENT_QUOTES, 'UTF-8')
+        . '</div>';
+}
 ?>
         <ul class="list-group">
-<?php
-    $network_index = 0;
-    foreach ( $networks as $WIFIssid => $WIFIconf ) {
-        $WIFIpass = $WIFIconf[0];
-        $WIFIprio = $WIFIconf[1];
-		$WIFIactive = $WIFIconf[2];
-        $WIFIindex = $network_index++;
-?>
+<?php foreach ($networkList as $net): ?>
             <li class="list-group-item">
                 <div class="row">
-
-                    <!-- Text input-->
-                    <div class="form-group">
-                        <label class="col-md-4 control-label" for="WIFIssid_<?php print $WIFIindex; ?>"><?php
-                            if($WIFIactive) {
-                                print $lang['globalSSID']."*";
-                            } else {
-                                print $lang['globalSSID'];
-                            }
-                        ?></label>
-                        <div class="col-md-6">
-                            <input value="<?php
-								print $WIFIssid;
-                            ?>" id="WIFIssid_<?php print $WIFIindex; ?>" name="WIFIssid_<?php print $WIFIindex; ?>" placeholder="<?php print $lang['settingsWifiSsidPlaceholder']; ?>" class="form-control input-md" type="text" <?php print $WIFIactive ? "readonly" : ""; ?>>
-                            <span class="help-block"></span>
-                        </div>
+                    <div class="col-md-6">
+                        <strong><?php print htmlspecialchars($net['ssid'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                        <?php if ($net['active']): ?>
+                            <span class="label label-success">Active</span>
+                        <?php endif; ?>
                     </div>
-
-                    <!-- Text input-->
-                    <div class="form-group">
-                        <label class="col-md-4 control-label" for="WIFIpass_<?php print $WIFIindex; ?>"><?php print $lang['globalPassword']; ?></label>
-                        <div class="col-md-6">
-                            <input value="<?php
-								print $WIFIpass;
-                            ?>" id="WIFIpass_<?php print $WIFIindex; ?>" name="WIFIpass_<?php print $WIFIindex; ?>" placeholder="" class="form-control input-md" type="password" minlength="8" maxlength="63" <?php print $WIFIactive ? "readonly" : ""; ?>>
-                            <span class="help-block"></span>
-                        </div>
+                    <div class="col-md-3">
+                        <span class="text-muted"><?php print htmlspecialchars((string)($lang['globalPriority'] ?? 'Priority'), ENT_QUOTES, 'UTF-8'); ?>: <?php print (int)$net['prio']; ?></span>
                     </div>
-
-                    <!-- Text input-->
-                    <div class="form-group">
-                      <label class="col-md-4 control-label" for="WIFIprio_<?php print $WIFIindex; ?>"><?php print $lang['globalPriority']; ?></label>
-                      <div class="col-md-6">
-                          <input value="<?php
-							  print $WIFIprio;
-                          ?>" id="WIFIprio_<?php print $WIFIindex; ?>" name="WIFIprio_<?php print $WIFIindex; ?>" placeholder="" class="form-control input-md" type="number" min="0" max="100" <?php print $WIFIactive ? "readonly" : ""; ?>>
-                          <span class="help-block"></span>
-                      </div>
+                    <div class="col-md-3">
+                        <span class="text-muted"><?php print htmlspecialchars((string)($lang['globalPassword'] ?? 'Password'), ENT_QUOTES, 'UTF-8'); ?>: ••••••••</span>
                     </div>
                 </div>
             </li>
-<?php
-    }
-?>
+<?php endforeach; ?>
             <li class="list-group-item">
                 <div class="row">
                     <!-- Text input-->
                     <div class="form-group">
-                      <label class="col-md-4 control-label" for="WIFIssid_<?php print $network_index; ?>"><?php print $lang['globalSSID']; ?></label>
-                      <div class="col-md-6">
-                          <input value="" id="WIFIssid_<?php print $network_index; ?>" name="WIFIssid_<?php print $network_index; ?>" placeholder="<?php print $lang['settingsWifiSsidPlaceholder']; ?>" class="form-control input-md" type="text">
-                          <span class="help-block"><?php print $lang['settingsWifiSsidHelp']; ?></span>
-                      </div>
+                        <label class="col-md-4 control-label" for="WIFIssid_new"><?php print htmlspecialchars((string)($lang['globalSSID'] ?? 'SSID'), ENT_QUOTES, 'UTF-8'); ?></label>
+                        <div class="col-md-6">
+                            <input value="" id="WIFIssid_new" name="WIFIssid_new" placeholder="<?php print htmlspecialchars((string)($lang['settingsWifiSsidPlaceholder'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" class="form-control input-md" type="text" maxlength="32">
+                            <span class="help-block"><?php print htmlspecialchars((string)($lang['settingsWifiSsidHelp'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></span>
+                        </div>
                     </div>
 
                     <!-- Text input-->
                     <div class="form-group">
-                      <label class="col-md-4 control-label" for="WIFIpass_<?php print $network_index; ?>"><?php print $lang['globalPassword']; ?></label>
-                      <div class="col-md-6">
-                          <input value="" id="WIFIpass_<?php print $network_index; ?>" name="WIFIpass_<?php print $network_index; ?>" placeholder="" class="form-control input-md" type="password" minlength="8" maxlength="63">
-                          <span class="help-block"><?php print $lang['settingsWifiPassHelp']; ?></span>
-                      </div>
+                        <label class="col-md-4 control-label" for="WIFIpass_new"><?php print htmlspecialchars((string)($lang['globalPassword'] ?? 'Password'), ENT_QUOTES, 'UTF-8'); ?></label>
+                        <div class="col-md-6">
+                            <input value="" id="WIFIpass_new" name="WIFIpass_new" placeholder="" class="form-control input-md" type="password" minlength="8" maxlength="63" autocomplete="new-password">
+                            <span class="help-block"><?php print htmlspecialchars((string)($lang['settingsWifiPassHelp'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></span>
+                        </div>
                     </div>
 
                     <!-- Text input-->
                     <div class="form-group">
-                      <label class="col-md-4 control-label" for="WIFIprio_<?php print $network_index; ?>"><?php print $lang['globalPriority']; ?></label>
-                      <div class="col-md-6">
-                          <input value="0" id="WIFIprio_<?php print $network_index; ?>" name="WIFIprio_<?php print $network_index; ?>" placeholder="" class="form-control input-md" type="number" min="0" max="100">
-                          <span class="help-block"><?php print $lang['settingsWifiPrioHelp']; ?></span>
-                      </div>
+                        <label class="col-md-4 control-label" for="WIFIprio_new"><?php print htmlspecialchars((string)($lang['globalPriority'] ?? 'Priority'), ENT_QUOTES, 'UTF-8'); ?></label>
+                        <div class="col-md-6">
+                            <input value="0" id="WIFIprio_new" name="WIFIprio_new" class="form-control input-md" type="number" min="0" max="100">
+                            <span class="help-block"><?php print htmlspecialchars((string)($lang['settingsWifiPrioHelp'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></span>
+                        </div>
                     </div>
                 </div>
             </li>
         </ul>
     </fieldset>
 
-    <!-- Button (Double) -->
+    <!-- Button -->
     <div class="form-group">
-        <label class="col-md-4 control-label" for="submit"></label>
+        <label class="col-md-4 control-label" for="submitWifi"></label>
         <div class="col-md-8">
-            <button id="submitWifi" name="submitWifi" class="btn btn-success" value="submit"><?php print $lang['globalSubmit']; ?></button>
-            <br clear='all'><br>
+            <button id="submitWifi" name="submitWifi" class="btn btn-success" value="submit"><?php print htmlspecialchars((string)($lang['globalSubmit'] ?? 'Submit'), ENT_QUOTES, 'UTF-8'); ?></button>
+            <br clear="all"><br>
         </div>
     </div>
-
 </form>
