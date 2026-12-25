@@ -40,6 +40,47 @@ function execSuccessfully($command) {
     return $output;
 }
 
+/**
+ * Validates that $file is a real regular file inside Audio_Folders_Path.
+ * Accepts either an absolute path inside Audio_Folders_Path or a path relative
+ * to Audio_Folders_Path. Returns the canonical realpath on success, or false.
+ */
+function validateAudioFile($file, $audioRootPath = null) {
+    if (!is_string($file) || $file === '' || strpos($file, "\0") !== false) {
+        return false;
+    }
+    if ($audioRootPath === null) {
+        $audioRootPath = trim((string)@file_get_contents(dirname(__FILE__) . '/../../settings/Audio_Folders_Path'));
+    }
+    $audioRoot = realpath((string)$audioRootPath);
+    if ($audioRoot === false) {
+        return false;
+    }
+    $trimmed = rtrim($file, "\r\n");
+    if ($trimmed === '') {
+        return false;
+    }
+    $candidate = (substr($trimmed, 0, 1) === DIRECTORY_SEPARATOR)
+        ? $trimmed
+        : ($audioRoot . DIRECTORY_SEPARATOR . $trimmed);
+    $resolved = realpath($candidate);
+    if ($resolved === false || !is_file($resolved)) {
+        return false;
+    }
+    if (strpos($resolved, $audioRoot . DIRECTORY_SEPARATOR) !== 0) {
+        return false;
+    }
+    return $resolved;
+}
+
+/**
+ * Locale-independent POSIX single-quote shell escaping that preserves UTF-8
+ * (unlike PHP's escapeshellarg(), which strips non-ASCII bytes under C locale).
+ */
+function escapeShellArgUtf8($arg) {
+    return "'" . str_replace("'", "'\\''", (string)$arg) . "'";
+}
+
 function execMPDCommand($command) {    
     $socket = socket_create(AF_INET, SOCK_STREAM, SOL_TCP);
     $stream = socket_connect($socket,"localhost" ,6600);
