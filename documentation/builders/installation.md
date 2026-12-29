@@ -55,8 +55,9 @@ Both ask whether a [Pimoroni OnOff SHIM](components/power/onoff-shim.md) is
 attached as power button.
 
 The summary shows all answers. Select a line to change it or **Install** to
-start. The installation then runs on its own. Only the RFID reader asks for
-its pins or ports at the end, and Enter keeps the defaults.
+start. The installation then runs on its own and shows its steps, the step it
+is working on and the path of the installation log. Only the RFID reader asks
+for its pins or ports at the end, and Enter keeps the defaults.
 
 Spotify is an optional extra. It needs a Soloist API key and a Spotify
 developer app. The installer shows where to get both, see the

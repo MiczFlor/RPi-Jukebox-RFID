@@ -16,6 +16,7 @@ INSTALLER_SOURCES = [
     INSTALLATION / 'includes' / '03_welcome.sh',
     INSTALLATION / 'includes' / '06_answer_file.sh',
     INSTALLATION / 'includes' / '07_dialogs.sh',
+    INSTALLATION / 'includes' / '08_progress.sh',
     INSTALLATION / 'routines' / 'customize_options.sh',
 ]
 
@@ -36,7 +37,18 @@ is_debian_version_at_least() { printf '%s\n' "${TEST_DEBIAN_13:-true}"; }
 '''
 
 FAKE_WHIPTAIL = r'''#!/usr/bin/env bash
-# Plays back one "exit_code|selection" line of $FAKE_WHIPTAIL_ANSWERS per call
+# A gauge records what it reads. Other dialogs play back one
+# "exit_code|selection" line of $FAKE_WHIPTAIL_ANSWERS per call.
+if [[ " $* " == *" --gauge "* ]]; then
+    {
+        printf 'CALL'
+        printf '\x1f%s' "$@"
+        printf '\x1e'
+    } >> "${FAKE_WHIPTAIL_LOG}"
+    echo "$$" >> "${FAKE_WHIPTAIL_LOG}.gauge-pids"
+    cat >> "${FAKE_WHIPTAIL_LOG}.gauge"
+    exit 0
+fi
 count_file="${FAKE_WHIPTAIL_ANSWERS}.count"
 count=$(cat "$count_file" 2>/dev/null || echo 0)
 count=$(( count + 1 ))
@@ -88,6 +100,31 @@ class Dialogs:
             'FAKE_WHIPTAIL_ANSWERS': str(self.answers),
             'FAKE_WHIPTAIL_LOG': str(self.log),
         }
+
+    def gauge_frames(self):
+        """(percent, lines) of every update a gauge received"""
+        gauge = Path(f'{self.log}.gauge')
+        if not gauge.exists():
+            return []
+        frames = []
+        lines = gauge.read_text().split('\n')
+        while 'XXX' in lines:
+            start = lines.index('XXX')
+            end = lines.index('XXX', start + 1)
+            frames.append((int(lines[start + 1]), lines[start + 2:end]))
+            lines = lines[end + 1:]
+        return frames
+
+    def gauge_running(self):
+        pids = Path(f'{self.log}.gauge-pids')
+        for pid in pids.read_text().split() if pids.exists() else []:
+            try:
+                state = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[0]
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            if state != 'Z':
+                return True
+        return False
 
     def exhausted(self):
         return self.log.exists() and 'EXHAUSTED' in self.log.read_text()
