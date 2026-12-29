@@ -340,12 +340,12 @@ Do you have the Client ID?" "Next" "Back"; then
       4)
         if ! ui_input "Name of this Phoniebox in the Spotify app.
 
-Give every Phoniebox its own name, for example 'Kids Room':" "$SPOTIFY_DEVICE_NAME"; then
+Give every Phoniebox its own name, for example \"Maria's Phoniebox\":" "$SPOTIFY_DEVICE_NAME"; then
           field=3
           continue
         fi
         if ! is_valid_spotify_device_name "$UI_RESULT"; then
-          ui_msg "Please use letters, digits, spaces, dots, dashes or underscores."
+          ui_msg "Please use letters, digits, spaces, apostrophes, dots, dashes or underscores."
           continue
         fi
         SPOTIFY_DEVICE_NAME=$UI_RESULT
@@ -455,7 +455,7 @@ _extras_summary() {
   local parts=() joined
   [[ "$ENABLE_WEBAPP" == "true" ]] && parts+=("Web App")
   [[ "$ENABLE_KIOSK_MODE" == "true" ]] && parts+=("Kiosk")
-  [[ "$SETUP_SPOTIFY" == "true" ]] && parts+=("Spotify '${SPOTIFY_DEVICE_NAME}'")
+  [[ "$SETUP_SPOTIFY" == "true" ]] && parts+=("Spotify \"${SPOTIFY_DEVICE_NAME}\"")
   [[ "$ENABLE_SAMBA" == "true" ]] && parts+=("Samba")
   [[ "$DISABLE_BLUETOOTH" != "true" ]] && parts+=("Bluetooth")
   [[ "$UPDATE_RASPI_OS" == "true" ]] && parts+=("OS update")

@@ -77,7 +77,7 @@ def test_spotify_finish_message_skips_the_key_step_once_stored():
 
     assert result.returncode == 0, result.stderr
     assert 'setup-api-key' not in result.stdout
-    assert "select 'Test Phoniebox' once as speaker" in result.stdout
+    assert 'select "Test Phoniebox" once as speaker' in result.stdout
     assert 'Settings > Spotify > Connect' in result.stdout
 
 

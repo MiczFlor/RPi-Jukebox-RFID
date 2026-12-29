@@ -128,14 +128,16 @@ def test_spotify_guides_through_both_credentials(run_installer, dialogs, tmp_pat
         (0, 'not-a-client-id'),
         (0, ''),               # invalid Client ID
         (0, CLIENT_ID),
-        (0, 'Kids Room'),
+        (0, "Maria's Phoniebox"),
         (0, 'Install'),
     )
 
     assert answers['SETUP_SPOTIFY'] == 'true'
     assert answers['ENABLE_WEBAPP'] == 'true'
     assert answers['SPOTIFY_CLIENT_ID'] == CLIENT_ID
-    assert answers['SPOTIFY_DEVICE_NAME'] == 'Kids Room'
+    assert answers['SPOTIFY_DEVICE_NAME'] == "Maria's Phoniebox"
+    assert any('for example "Maria\'s Phoniebox":' in arg for arg in dialogs.calls()[-2])
+    assert any('Spotify "Maria\'s Phoniebox"' in item for item in dialogs.calls()[-1])
     assert answers['SPOTIFY_SOLOIST_API_KEY'] == 'secret-soloist-key'
 
     key_prompt = dialogs.calls()[7]

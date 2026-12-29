@@ -51,6 +51,16 @@ AUTOHOTSPOT_PASSWORD=`touch pwned`; "quoted" #hash =equals
     ]
 
 
+def test_device_names_may_contain_an_apostrophe(run_installer, tmp_path):
+    result = load(run_installer, tmp_path, f'''SETUP_SPOTIFY=true
+SPOTIFY_CLIENT_ID={CLIENT_ID}
+SPOTIFY_DEVICE_NAME=Maria's Phoniebox
+''', ['SPOTIFY_DEVICE_NAME'])
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.splitlines() == ["SPOTIFY_DEVICE_NAME=Maria's Phoniebox"]
+
+
 @pytest.mark.parametrize(('content', 'message'), [
     ('PATH=/tmp\n', "unknown setting 'PATH'"),
     ('ENABLE_SAMBA = true\n', 'expected KEY=value'),
@@ -64,6 +74,7 @@ AUTOHOTSPOT_PASSWORD=`touch pwned`; "quoted" #hash =equals
     ('ENABLE_WEBAPP=false\nENABLE_KIOSK_MODE=true\n', 'ENABLE_KIOSK_MODE needs ENABLE_WEBAPP=true'),
     ('SETUP_SPOTIFY=true\n', 'SPOTIFY_CLIENT_ID must be'),
     (f'SETUP_SPOTIFY=true\nSPOTIFY_CLIENT_ID={CLIENT_ID}\nSPOTIFY_DEVICE_NAME=Box;\n', 'SPOTIFY_DEVICE_NAME may only'),
+    (f'SETUP_SPOTIFY=true\nSPOTIFY_CLIENT_ID={CLIENT_ID}\nSPOTIFY_DEVICE_NAME=Box "1"\n', 'SPOTIFY_DEVICE_NAME may only'),
     (f'SETUP_SPOTIFY=true\nSPOTIFY_CLIENT_ID={CLIENT_ID}\nSPOTIFY_SOLOIST_API_KEY_FILE=/no/such/file\n',
      'cannot be read'),
 ])

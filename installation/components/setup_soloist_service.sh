@@ -5,8 +5,9 @@ scripts=$(cd "$(dirname "$0")" && pwd)
 templates="$scripts/../../resources/default-services"
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 device_name=${1:-}
-if [[ $# -ne 1 || ! "$device_name" =~ ^[A-Za-z0-9._\ -]+$ ]]; then
-  echo "Pass the Spotify device_name from jukebox.yaml (letters, numbers, spaces, '.', '_' or '-')." >&2
+device_name_pattern="^[A-Za-z0-9._ '-]+\$"
+if [[ $# -ne 1 || ! "$device_name" =~ $device_name_pattern ]]; then
+  echo "Pass the Spotify device_name from jukebox.yaml (letters, digits, spaces and the characters ' . _ -)." >&2
   exit 1
 fi
 
