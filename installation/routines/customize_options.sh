@@ -164,8 +164,6 @@ The installer adds the matching driver to the boot configuration." \
   esac
   if [[ "$AUDIO_OUTPUT" == "bluetooth" ]]; then
     DISABLE_BLUETOOTH=false
-  else
-    DISABLE_BLUETOOTH=true
   fi
 
   if _mpd_config_exists; then
@@ -358,8 +356,6 @@ Give every Phoniebox its own name, for example 'Kids Room':" "$SPOTIFY_DEVICE_NA
 _step_extras() {
   _interview_section extras
   while true; do
-    local keep_bluetooth=true
-    [[ "$DISABLE_BLUETOOTH" == "true" ]] && keep_bluetooth=false
     local items=(webapp "Web App - control the Phoniebox from a phone or computer" "$(ui_onoff "$ENABLE_WEBAPP")")
     if _kiosk_supported; then
       items+=(kiosk "Show the Web App on a screen connected to the Pi" "$(ui_onoff "$ENABLE_KIOSK_MODE")")
@@ -368,7 +364,7 @@ _step_extras() {
       items+=(spotify "Spotify (Premium account, the next screens guide you)" "$(ui_onoff "$SETUP_SPOTIFY")")
     fi
     items+=(samba "Network folder to copy music from your computer" "$(ui_onoff "$ENABLE_SAMBA")")
-    items+=(bluetooth "Keep Bluetooth on (Bluetooth speakers or buttons)" "$(ui_onoff "$keep_bluetooth")")
+    items+=(disable_bluetooth "Disable Bluetooth" "$(ui_onoff "$DISABLE_BLUETOOTH")")
     items+=(update "Update the operating system first (adds 10-30 minutes)" "$(ui_onoff "$UPDATE_RASPI_OS")")
 
     ui_checklist "Extras. Space selects a line, Enter continues." "${items[@]}" || return
@@ -376,13 +372,13 @@ _step_extras() {
     ENABLE_KIOSK_MODE=false
     SETUP_SPOTIFY=false
     ENABLE_SAMBA=false
-    DISABLE_BLUETOOTH=true
+    DISABLE_BLUETOOTH=false
     UPDATE_RASPI_OS=false
     ui_selected webapp && ENABLE_WEBAPP=true
     ui_selected kiosk && ENABLE_KIOSK_MODE=true
     ui_selected spotify && SETUP_SPOTIFY=true
     ui_selected samba && ENABLE_SAMBA=true
-    ui_selected bluetooth && DISABLE_BLUETOOTH=false
+    ui_selected disable_bluetooth && DISABLE_BLUETOOTH=true
     ui_selected update && UPDATE_RASPI_OS=true
 
     if [[ "$ENABLE_KIOSK_MODE" == "true" && "$ENABLE_WEBAPP" != "true" ]]; then
@@ -392,6 +388,10 @@ _step_extras() {
     if [[ "$SETUP_SPOTIFY" == "true" && "$ENABLE_WEBAPP" != "true" ]]; then
       ENABLE_WEBAPP=true
       ui_msg "Spotify is connected and browsed in the Web App, so the Web App stays on."
+    fi
+    if [[ "$DISABLE_BLUETOOTH" == "true" && "$AUDIO_OUTPUT" == "bluetooth" ]]; then
+      DISABLE_BLUETOOTH=false
+      ui_msg "The Bluetooth speaker needs Bluetooth, so Bluetooth stays on."
     fi
     if [[ "$SETUP_SPOTIFY" == "true" ]]; then
       _spotify_details || continue
@@ -457,7 +457,7 @@ _extras_summary() {
   [[ "$ENABLE_KIOSK_MODE" == "true" ]] && parts+=("Kiosk")
   [[ "$SETUP_SPOTIFY" == "true" ]] && parts+=("Spotify '${SPOTIFY_DEVICE_NAME}'")
   [[ "$ENABLE_SAMBA" == "true" ]] && parts+=("Samba")
-  [[ "$DISABLE_BLUETOOTH" != "true" ]] && parts+=("Bluetooth")
+  [[ "$DISABLE_BLUETOOTH" == "true" ]] && parts+=("Bluetooth off")
   [[ "$UPDATE_RASPI_OS" == "true" ]] && parts+=("OS update")
   if (( ${#parts[@]} == 0 )); then
     echo "None"
