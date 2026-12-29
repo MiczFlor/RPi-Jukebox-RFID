@@ -1,8 +1,9 @@
+from pathlib import Path
+
 import pytest
 
-from conftest import INSTALLATION
 
-
+INSTALLATION = Path(__file__).parents[2] / 'installation'
 PROGRESS = INSTALLATION / 'includes' / '08_progress.sh'
 INSTALL = INSTALLATION / 'routines' / 'install.sh'
 STARS = '*' * 40
