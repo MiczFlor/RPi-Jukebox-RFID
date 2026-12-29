@@ -4,8 +4,8 @@ _spotify_validate_configuration() {
   if [[ -z "${SPOTIFY_CLIENT_ID}" || -z "${SPOTIFY_REDIRECT_URI}" ]]; then
     exit_on_error "Spotify requires a client ID and OAuth redirect URI."
   fi
-  if [[ ! "${SPOTIFY_DEVICE_NAME}" =~ ^[A-Za-z0-9._\ -]+$ ]]; then
-    exit_on_error "Spotify device names may only contain letters, numbers, spaces, '.', '_', and '-'."
+  if ! is_valid_spotify_device_name "${SPOTIFY_DEVICE_NAME}"; then
+    exit_on_error "Spotify device names may only contain letters, digits, spaces and the characters ' . _ -"
   fi
 }
 
@@ -31,14 +31,14 @@ _spotify_enable_ipv6() {
 _spotify_append_finish_message() {
   local message
   if [[ "${SPOTIFY_SOLOIST_API_KEY_STORED:-false}" == true ]]; then
-    message="After reboot, select '${SPOTIFY_DEVICE_NAME}' once as speaker in an
+    message="After reboot, select \"${SPOTIFY_DEVICE_NAME}\" once as speaker in an
 official Spotify app on the same network to pair it."
   else
     message="Generate your personal Soloist API key at https://developer.spotify.com/dashboard/soloist.
 After reboot, run these commands as ${CURRENT_USER:-the installing user} on the Pi:
 (umask 077 && ~/.local/opt/spotify-soloist/soloist setup-api-key --data-dir ~/.local/share/soloist) &&
   systemctl --user start soloist.service
-Paste the key at the hidden prompt. Then select '${SPOTIFY_DEVICE_NAME}'
+Paste the key at the hidden prompt. Then select \"${SPOTIFY_DEVICE_NAME}\"
 once in an official Spotify app."
   fi
 

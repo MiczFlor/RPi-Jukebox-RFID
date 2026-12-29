@@ -167,3 +167,28 @@ echo 'new fixture' > "$3/credentials/api_key"
         assert key.read_text().strip() == 'new fixture'
     else:
         assert not key.exists()
+
+
+@pytest.mark.parametrize(('device_name', 'accepted'), [
+    ("Maria's Phoniebox", True),
+    ('Box "1"', False),
+    ('Box$(id)', False),
+])
+def test_receiver_device_name_characters(tmp_path, commands, device_name, accepted):
+    components = tmp_path / 'installation/components'
+    components.mkdir(parents=True)
+    setup = components / 'setup_soloist_service.sh'
+    shutil.copy(COMPONENTS / setup.name, setup)
+    script(components / 'install_soloist.sh', ':')
+    shutil.copytree(ROOT / 'resources/default-services', tmp_path / 'resources/default-services')
+    script(commands / 'systemctl', 'test "$2" != show || exit 4')
+
+    result = run(setup, commands, device_name)
+
+    unit = tmp_path / '.config/systemd/user/soloist.service'
+    if accepted:
+        assert result.returncode == 0, result.stderr
+        assert f'--device-name "{device_name}"' in unit.read_text()
+    else:
+        assert result.returncode != 0
+        assert not unit.exists()
