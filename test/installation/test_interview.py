@@ -48,7 +48,7 @@ def test_recommended_setup_asks_about_hardware_only(run_installer, dialogs, tmp_
     )
 
     assert answers['DISABLE_ONBOARD_AUDIO'] == 'true'
-    assert answers['DISABLE_BLUETOOTH'] == 'true'
+    assert answers['DISABLE_BLUETOOTH'] == 'false'
     assert answers['ENABLE_RFID_READER'] == 'true'
     assert answers['RFID_READER_MODULE'] == 'rc522_spi'
     assert answers['ENABLE_WEBAPP'] == 'true'
@@ -93,7 +93,37 @@ def test_custom_setup_configures_sound_card_hotspot_and_extras(run_installer, di
     assert answers['AUTOHOTSPOT_COUNTRYCODE'] == 'GB'
     assert answers['ENABLE_SAMBA'] == 'true'
     assert answers['UPDATE_RASPI_OS'] == 'true'
+    assert answers['DISABLE_BLUETOOTH'] == 'false'
+
+
+def test_extras_can_disable_bluetooth(run_installer, dialogs):
+    answers = interview(
+        run_installer, dialogs,
+        (0, 'custom'), (0, 'onboard'), (0, 'none'),
+        (0, ''),
+        (0, 'webapp\\ndisable_bluetooth'),
+        (0, 'Install'),
+    )
+
+    extras = dialogs.calls()[4]
+    assert 'Disable Bluetooth' in extras
+    assert extras[extras.index('Disable Bluetooth') + 1] == 'OFF'
     assert answers['DISABLE_BLUETOOTH'] == 'true'
+    assert any('Bluetooth off' in item for item in dialogs.calls()[-1])
+
+
+def test_a_bluetooth_speaker_keeps_bluetooth_on(run_installer, dialogs):
+    answers = interview(
+        run_installer, dialogs,
+        (0, 'custom'), (0, 'bluetooth'), (0, 'none'),
+        (0, ''),
+        (0, 'webapp\\ndisable_bluetooth'),
+        (0, ''),               # the speaker needs Bluetooth
+        (0, 'Install'),
+    )
+
+    assert any('Bluetooth speaker needs Bluetooth' in arg for arg in dialogs.calls()[5])
+    assert answers['DISABLE_BLUETOOTH'] == 'false'
 
 
 def test_hotspot_gets_a_generated_password_and_host_name(run_installer, dialogs):

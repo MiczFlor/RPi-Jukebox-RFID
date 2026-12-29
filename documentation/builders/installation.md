@@ -46,11 +46,10 @@ boxes and Enter to continue. **Back** returns to the previous question.
 Nothing is installed before you confirm the summary.
 
 * **Recommended** asks where the sound comes from and which RFID reader is
-  connected. It installs the Web App and leaves Bluetooth off, unless you
-  chose a Bluetooth speaker.
+  connected. It installs the Web App and keeps Bluetooth on.
 * **Custom** also asks for network options (Wi-Fi hotspot, fixed IP address)
-  and extras: kiosk mode, Spotify, Samba, Bluetooth and an operating system
-  update.
+  and extras: kiosk mode, Spotify, Samba, disabling Bluetooth and an operating
+  system update.
 
 The summary shows all answers. Select a line to change it or **Install** to
 start. The installation then runs on its own. Only the RFID reader asks for
