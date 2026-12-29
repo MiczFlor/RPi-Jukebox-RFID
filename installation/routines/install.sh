@@ -8,6 +8,7 @@ install() {
   show_slow_hardware_message
   prepare_dependencies
   set_raspi_config
+  setup_onoff_shim
   init_git_repo_from_tardir
   setup_jukebox_core
   setup_mpd

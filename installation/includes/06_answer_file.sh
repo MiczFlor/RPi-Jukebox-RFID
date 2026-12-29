@@ -13,6 +13,7 @@ ANSWER_BOOLEAN_KEYS=(
   ENABLE_AUTOHOTSPOT
   ENABLE_KIOSK_MODE
   ENABLE_MPD_OVERWRITE_INSTALL
+  ENABLE_ONOFF_SHIM
   ENABLE_RFID_READER
   ENABLE_SAMBA
   ENABLE_STATIC_IP
@@ -55,7 +56,7 @@ RFID_READER_CHOICES=(
   generic_nfcpy   "NFC reader supported by nfcpy (USB)"
 )
 
-SPOTIFY_DEVICE_NAME_PATTERN='^[A-Za-z0-9._ -]+$'
+SPOTIFY_DEVICE_NAME_PATTERN="^[A-Za-z0-9._ '-]+\$"
 SPOTIFY_CLIENT_ID_PATTERN='^[0-9a-fA-F]{32}$'
 
 _answer_in_list() {
@@ -166,7 +167,7 @@ validate_answers() {
       problems+=("SPOTIFY_REDIRECT_URI must be an http:// or https:// address.")
     fi
     if ! is_valid_spotify_device_name "$SPOTIFY_DEVICE_NAME"; then
-      problems+=("SPOTIFY_DEVICE_NAME may only contain letters, digits, spaces, '.', '_' and '-'.")
+      problems+=("SPOTIFY_DEVICE_NAME may only contain letters, digits, spaces and the characters ' . _ -")
     fi
     if [[ -n "$SPOTIFY_SOLOIST_API_KEY_FILE" && ! -r "$SPOTIFY_SOLOIST_API_KEY_FILE" ]]; then
       problems+=("SPOTIFY_SOLOIST_API_KEY_FILE '${SPOTIFY_SOLOIST_API_KEY_FILE}' cannot be read.")

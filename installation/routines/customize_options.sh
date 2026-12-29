@@ -16,6 +16,11 @@ AUDIO_CHOICES=(
   later     "Not sure yet - set it up after the installation"
 )
 
+POWER_BUTTON_CHOICES=(
+  none       "No power button"
+  onoff_shim "Pimoroni OnOff SHIM (uses GPIO 4 and GPIO 17)"
+)
+
 ### Detection and defaults
 
 _detect_network() {
@@ -66,9 +71,9 @@ _spotify_supported() {
 
 _interview_flow() {
   if [[ "$SETUP_TYPE" == "custom" ]]; then
-    echo "audio rfid network extras review"
+    echo "audio rfid power network extras review"
   else
-    echo "audio rfid review"
+    echo "audio rfid power review"
   fi
 }
 
@@ -88,7 +93,7 @@ _interview_neighbour() {
 
 _interview_section() {
   local name="$1" flow i
-  local -A names=([audio]="Audio" [rfid]="RFID reader" [network]="Network" [extras]="Extras" [review]="Summary")
+  local -A names=([audio]="Audio" [rfid]="RFID reader" [power]="Power button" [network]="Network" [extras]="Extras" [review]="Summary")
   read -r -a flow <<< "$(_interview_flow)"
   for i in "${!flow[@]}"; do
     if [[ "${flow[i]}" == "$name" ]]; then
@@ -132,7 +137,7 @@ Nothing has been installed or changed yet." "Quit" "Continue"; then
 _step_setup_type() {
   UI_BACKTITLE="Phoniebox future3  ${UI_SEPARATOR}  Setup type"
   ui_menu "How would you like to set up your Phoniebox?" "$SETUP_TYPE" \
-    recommended "Recommended - two questions about your hardware" \
+    recommended "Recommended - three questions about your hardware" \
     custom      "Custom - also choose network options and extras" || return
   SETUP_TYPE=$UI_RESULT
 }
@@ -164,8 +169,6 @@ The installer adds the matching driver to the boot configuration." \
   esac
   if [[ "$AUDIO_OUTPUT" == "bluetooth" ]]; then
     DISABLE_BLUETOOTH=false
-  else
-    DISABLE_BLUETOOTH=true
   fi
 
   if _mpd_config_exists; then
@@ -198,6 +201,23 @@ Enter keeps the defaults." \
   else
     ENABLE_RFID_READER=true
     RFID_READER_MODULE=$UI_RESULT
+  fi
+}
+
+_step_power() {
+  _interview_section power
+  local current="none"
+  [[ "$ENABLE_ONOFF_SHIM" == "true" ]] && current="onoff_shim"
+  ui_menu "Is a power button add-on connected to your Pi?
+
+With the OnOff SHIM, a press switches the Phoniebox on.
+Holding the button for 1 second shuts it down safely and
+then cuts the power." \
+    "$current" "${POWER_BUTTON_CHOICES[@]}" || return
+  if [[ "$UI_RESULT" == "onoff_shim" ]]; then
+    ENABLE_ONOFF_SHIM=true
+  else
+    ENABLE_ONOFF_SHIM=false
   fi
 }
 
@@ -340,12 +360,12 @@ Do you have the Client ID?" "Next" "Back"; then
       4)
         if ! ui_input "Name of this Phoniebox in the Spotify app.
 
-Give every Phoniebox its own name, for example 'Kids Room':" "$SPOTIFY_DEVICE_NAME"; then
+Give every Phoniebox its own name, for example \"Maria's Phoniebox\":" "$SPOTIFY_DEVICE_NAME"; then
           field=3
           continue
         fi
         if ! is_valid_spotify_device_name "$UI_RESULT"; then
-          ui_msg "Please use letters, digits, spaces, dots, dashes or underscores."
+          ui_msg "Please use letters, digits, spaces, apostrophes, dots, dashes or underscores."
           continue
         fi
         SPOTIFY_DEVICE_NAME=$UI_RESULT
@@ -358,8 +378,6 @@ Give every Phoniebox its own name, for example 'Kids Room':" "$SPOTIFY_DEVICE_NA
 _step_extras() {
   _interview_section extras
   while true; do
-    local keep_bluetooth=true
-    [[ "$DISABLE_BLUETOOTH" == "true" ]] && keep_bluetooth=false
     local items=(webapp "Web App - control the Phoniebox from a phone or computer" "$(ui_onoff "$ENABLE_WEBAPP")")
     if _kiosk_supported; then
       items+=(kiosk "Show the Web App on a screen connected to the Pi" "$(ui_onoff "$ENABLE_KIOSK_MODE")")
@@ -368,7 +386,7 @@ _step_extras() {
       items+=(spotify "Spotify (Premium account, the next screens guide you)" "$(ui_onoff "$SETUP_SPOTIFY")")
     fi
     items+=(samba "Network folder to copy music from your computer" "$(ui_onoff "$ENABLE_SAMBA")")
-    items+=(bluetooth "Keep Bluetooth on (Bluetooth speakers or buttons)" "$(ui_onoff "$keep_bluetooth")")
+    items+=(disable_bluetooth "Disable Bluetooth" "$(ui_onoff "$DISABLE_BLUETOOTH")")
     items+=(update "Update the operating system first (adds 10-30 minutes)" "$(ui_onoff "$UPDATE_RASPI_OS")")
 
     ui_checklist "Extras. Space selects a line, Enter continues." "${items[@]}" || return
@@ -376,13 +394,13 @@ _step_extras() {
     ENABLE_KIOSK_MODE=false
     SETUP_SPOTIFY=false
     ENABLE_SAMBA=false
-    DISABLE_BLUETOOTH=true
+    DISABLE_BLUETOOTH=false
     UPDATE_RASPI_OS=false
     ui_selected webapp && ENABLE_WEBAPP=true
     ui_selected kiosk && ENABLE_KIOSK_MODE=true
     ui_selected spotify && SETUP_SPOTIFY=true
     ui_selected samba && ENABLE_SAMBA=true
-    ui_selected bluetooth && DISABLE_BLUETOOTH=false
+    ui_selected disable_bluetooth && DISABLE_BLUETOOTH=true
     ui_selected update && UPDATE_RASPI_OS=true
 
     if [[ "$ENABLE_KIOSK_MODE" == "true" && "$ENABLE_WEBAPP" != "true" ]]; then
@@ -392,6 +410,10 @@ _step_extras() {
     if [[ "$SETUP_SPOTIFY" == "true" && "$ENABLE_WEBAPP" != "true" ]]; then
       ENABLE_WEBAPP=true
       ui_msg "Spotify is connected and browsed in the Web App, so the Web App stays on."
+    fi
+    if [[ "$DISABLE_BLUETOOTH" == "true" && "$AUDIO_OUTPUT" == "bluetooth" ]]; then
+      DISABLE_BLUETOOTH=false
+      ui_msg "The Bluetooth speaker needs Bluetooth, so Bluetooth stays on."
     fi
     if [[ "$SETUP_SPOTIFY" == "true" ]]; then
       _spotify_details || continue
@@ -444,6 +466,14 @@ _rfid_summary() {
   fi
 }
 
+_power_summary() {
+  if [[ "$ENABLE_ONOFF_SHIM" == "true" ]]; then
+    echo "Pimoroni OnOff SHIM"
+  else
+    echo "No power button"
+  fi
+}
+
 _network_summary() {
   local hotspot="No hotspot" address="dynamic IP address"
   [[ "$ENABLE_AUTOHOTSPOT" == "true" ]] && hotspot="Hotspot '${AUTOHOTSPOT_SSID}'"
@@ -455,9 +485,9 @@ _extras_summary() {
   local parts=() joined
   [[ "$ENABLE_WEBAPP" == "true" ]] && parts+=("Web App")
   [[ "$ENABLE_KIOSK_MODE" == "true" ]] && parts+=("Kiosk")
-  [[ "$SETUP_SPOTIFY" == "true" ]] && parts+=("Spotify '${SPOTIFY_DEVICE_NAME}'")
+  [[ "$SETUP_SPOTIFY" == "true" ]] && parts+=("Spotify \"${SPOTIFY_DEVICE_NAME}\"")
   [[ "$ENABLE_SAMBA" == "true" ]] && parts+=("Samba")
-  [[ "$DISABLE_BLUETOOTH" != "true" ]] && parts+=("Bluetooth")
+  [[ "$DISABLE_BLUETOOTH" == "true" ]] && parts+=("Bluetooth off")
   [[ "$UPDATE_RASPI_OS" == "true" ]] && parts+=("OS update")
   if (( ${#parts[@]} == 0 )); then
     echo "None"
@@ -473,12 +503,13 @@ _step_review() {
   local items=(
     Audio   "$(_audio_summary)"
     RFID    "$(_rfid_summary)"
+    Power   "$(_power_summary)"
     Network "$(_network_summary)"
     Extras  "$(_extras_summary)"
     Install "Start now - about $(estimate_install_minutes) minutes, no more questions"
   )
   _ui --ok-button "Select" --cancel-button "Quit" --default-item "Install" \
-    --menu "$text" "$(_ui_box_height $(( $(_ui_text_lines "$text") + 6 )))" "$UI_WIDTH" 5 "${items[@]}" || return
+    --menu "$text" "$(_ui_box_height $(( $(_ui_text_lines "$text") + 7 )))" "$UI_WIDTH" 6 "${items[@]}" || return
   INTERVIEW_REVIEW_CHOICE=$UI_RESULT
 }
 
@@ -489,7 +520,7 @@ _interview_run() {
       setup_type)
         if _step_setup_type; then step="audio"; else interview_confirm_quit; fi
         ;;
-      audio|rfid|network|extras)
+      audio|rfid|power|network|extras)
         direction=1
         "_step_${step}" || direction=-1
         if [[ "$INTERVIEW_EDITING" == "true" ]]; then
@@ -507,6 +538,7 @@ _interview_run() {
         case "$INTERVIEW_REVIEW_CHOICE" in
           Audio) step="audio"; INTERVIEW_EDITING=true ;;
           RFID) step="rfid"; INTERVIEW_EDITING=true ;;
+          Power) step="power"; INTERVIEW_EDITING=true ;;
           Network) step="network"; INTERVIEW_EDITING=true ;;
           Extras) step="extras"; INTERVIEW_EDITING=true ;;
           Install) break ;;

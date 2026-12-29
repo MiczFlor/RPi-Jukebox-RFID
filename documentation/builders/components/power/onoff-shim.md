@@ -1,19 +1,48 @@
-# OnOff SHIM by Pimorino
+# OnOff SHIM by Pimoroni
 
-The OnOff SHIM from Pimorino allows you to savely start and shutdown your Raspberry Pi through a button. While you can switch of your Phoniebox via an RFID Card (through an RPC command), it is difficult to switch it on again without cutting the physical power supply.
+The OnOff SHIM from Pimoroni lets you switch your Raspberry Pi on and shut it
+down safely with a button. When the Phoniebox shuts down from an RFID card or
+the Web App, the SHIM cuts the power as well, and a press on the button
+switches it on again.
+
+* Press the button to switch the Phoniebox on.
+* Hold the button for 1 second to shut it down. After the shutdown, the SHIM
+  cuts the power.
 
 ## Installation
 
-To install the software, open a terminal and type the following command to run the one-line-installer. A reboot will be required once the installation is finished.
+Choose **Pimoroni OnOff SHIM** when the installer asks for a power button, or
+set `ENABLE_ONOFF_SHIM=true` in an
+[answer file](../../installation.md#install-without-questions). The SHIM works
+after the reboot at the end of the installation.
 
-> [!NOTE]
-> The installation will ask you a few questions. You can safely answer with the default response.
+The installer adds these lines to `/boot/firmware/config.txt`:
 
-```bash
-curl https://get.pimoroni.com/onoffshim | bash
+```text
+[all]
+# Phoniebox: Pimoroni OnOff SHIM
+dtoverlay=gpio-shutdown,gpio_pin=17,active_low=1,gpio_pull=up,debounce=1000
+dtoverlay=gpio-poweroff,gpiopin=4,active_low=1,input=1
 ```
 
-* [Source](https://shop.pimoroni.com/products/onoff-shim?variant=41102600138)
+Both are device tree overlays of the Raspberry Pi firmware, so no extra
+software runs in the background. `gpio-shutdown` shuts the Pi down when the
+button is held, `gpio-poweroff` cuts the power once the shutdown is complete.
+
+To add the SHIM to an existing Phoniebox, add the same lines at the end of
+`/boot/firmware/config.txt` and reboot:
+
+```bash
+sudo nano /boot/firmware/config.txt
+sudo reboot
+```
+
+> [!IMPORTANT]
+> The SHIM uses GPIO 4 and GPIO 17. Do not use them for buttons or LEDs in the
+> [GPIO configuration](../../gpio.md) or for a 1-Wire sensor. If
+> `config.txt` already has a `gpio-shutdown` or `gpio-poweroff` overlay or a
+> 1-Wire overlay on GPIO 4, the installer leaves it unchanged and says so at
+> the end of the installation.
 
 ## How to manually wire OnOff SHIM
 

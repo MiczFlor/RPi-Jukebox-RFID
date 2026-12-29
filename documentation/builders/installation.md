@@ -46,11 +46,13 @@ boxes and Enter to continue. **Back** returns to the previous question.
 Nothing is installed before you confirm the summary.
 
 * **Recommended** asks where the sound comes from and which RFID reader is
-  connected. It installs the Web App and leaves Bluetooth off, unless you
-  chose a Bluetooth speaker.
+  connected. It installs the Web App and keeps Bluetooth on.
 * **Custom** also asks for network options (Wi-Fi hotspot, fixed IP address)
-  and extras: kiosk mode, Spotify, Samba, Bluetooth and an operating system
-  update.
+  and extras: kiosk mode, Spotify, Samba, disabling Bluetooth and an operating
+  system update.
+
+Both ask whether a [Pimoroni OnOff SHIM](components/power/onoff-shim.md) is
+attached as power button.
 
 The summary shows all answers. Select a line to change it or **Install** to
 start. The installation then runs on its own. Only the RFID reader asks for
@@ -134,6 +136,7 @@ if a setting is unknown or invalid.
 | --- | --- |
 | `ENABLE_WEBAPP`, `ENABLE_KIOSK_MODE`, `ENABLE_SAMBA`, `ENABLE_RFID_READER`, `SETUP_SPOTIFY`, `UPDATE_RASPI_OS` | `true` or `false` |
 | `DISABLE_ONBOARD_AUDIO`, `DISABLE_BLUETOOTH` | `true` or `false` |
+| `ENABLE_ONOFF_SHIM` | `true` or `false`, `false` by default |
 | `ENABLE_STATIC_IP`, `ENABLE_AUTOHOTSPOT` | `true` or `false`, not both |
 | `AUTOHOTSPOT_SSID`, `AUTOHOTSPOT_PASSWORD`, `AUTOHOTSPOT_COUNTRYCODE` | 1-32 characters, 8-63 characters, 2 capital letters. Empty values are generated for each Phoniebox. |
 | `HIFIBERRY_BOARD` | empty, `hifiberry-dac`, `hifiberry-dacplus`, `hifiberry-dacplushd`, `hifiberry-dacplusadc`, `hifiberry-dacplusadcpro`, `hifiberry-digi`, `hifiberry-digi-pro`, `hifiberry-amp` or `hifiberry-amp3` |
