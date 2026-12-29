@@ -102,13 +102,13 @@ def test_custom_setup_configures_sound_card_hotspot_and_extras(run_installer, di
 def test_extras_can_disable_bluetooth(run_installer, dialogs):
     answers = interview(
         run_installer, dialogs,
-        (0, 'custom'), (0, 'onboard'), (0, 'none'),
+        (0, 'custom'), (0, 'onboard'), (0, 'none'), (0, 'none'),
         (0, ''),
         (0, 'webapp\\ndisable_bluetooth'),
         (0, 'Install'),
     )
 
-    extras = dialogs.calls()[4]
+    extras = dialogs.calls()[5]
     assert 'Disable Bluetooth' in extras
     assert extras[extras.index('Disable Bluetooth') + 1] == 'OFF'
     assert answers['DISABLE_BLUETOOTH'] == 'true'
@@ -118,14 +118,14 @@ def test_extras_can_disable_bluetooth(run_installer, dialogs):
 def test_a_bluetooth_speaker_keeps_bluetooth_on(run_installer, dialogs):
     answers = interview(
         run_installer, dialogs,
-        (0, 'custom'), (0, 'bluetooth'), (0, 'none'),
+        (0, 'custom'), (0, 'bluetooth'), (0, 'none'), (0, 'none'),
         (0, ''),
         (0, 'webapp\\ndisable_bluetooth'),
         (0, ''),               # the speaker needs Bluetooth
         (0, 'Install'),
     )
 
-    assert any('Bluetooth speaker needs Bluetooth' in arg for arg in dialogs.calls()[5])
+    assert any('Bluetooth speaker needs Bluetooth' in arg for arg in dialogs.calls()[6])
     assert answers['DISABLE_BLUETOOTH'] == 'false'
 
 
