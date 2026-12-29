@@ -33,6 +33,8 @@ ENABLE_KIOSK_MODE=false
 DISABLE_ONBOARD_AUDIO=false
 # Device tree overlay of a HiFiBerry sound card, e.g. hifiberry-dacplus
 HIFIBERRY_BOARD=""
+# Pimoroni OnOff SHIM: GPIO 17 shuts down, GPIO 4 cuts the power afterwards
+ENABLE_ONOFF_SHIM=false
 # HTTPS works without repository credentials. Developers can explicitly opt in
 # to SSH; a failed SSH fetch still falls back to HTTPS.
 GIT_USE_SSH=${GIT_USE_SSH:-"false"}

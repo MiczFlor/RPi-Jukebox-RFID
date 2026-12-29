@@ -7,7 +7,7 @@ CLIENT_ID = '0123456789abcdef0123456789abcdef'
 
 ANSWER_KEYS = [
     'DISABLE_BLUETOOTH', 'DISABLE_ONBOARD_AUDIO', 'ENABLE_AUTOHOTSPOT', 'ENABLE_KIOSK_MODE',
-    'ENABLE_MPD_OVERWRITE_INSTALL', 'ENABLE_RFID_READER', 'ENABLE_SAMBA', 'ENABLE_STATIC_IP',
+    'ENABLE_MPD_OVERWRITE_INSTALL', 'ENABLE_ONOFF_SHIM', 'ENABLE_RFID_READER', 'ENABLE_SAMBA', 'ENABLE_STATIC_IP',
     'ENABLE_WEBAPP', 'SETUP_SPOTIFY', 'UPDATE_RASPI_OS', 'AUTOHOTSPOT_COUNTRYCODE',
     'AUTOHOTSPOT_PASSWORD', 'AUTOHOTSPOT_SSID', 'HIFIBERRY_BOARD', 'RFID_READER_MODULE',
     'SPOTIFY_CLIENT_ID', 'SPOTIFY_DEVICE_NAME', 'SPOTIFY_SOLOIST_API_KEY',
@@ -44,6 +44,7 @@ def test_recommended_setup_asks_about_hardware_only(run_installer, dialogs, tmp_
         (0, 'recommended'),
         (0, 'usb'),
         (0, 'rc522_spi'),
+        (0, 'none'),           # no power button
         (0, 'Install'),
     )
 
@@ -51,6 +52,7 @@ def test_recommended_setup_asks_about_hardware_only(run_installer, dialogs, tmp_
     assert answers['DISABLE_BLUETOOTH'] == 'true'
     assert answers['ENABLE_RFID_READER'] == 'true'
     assert answers['RFID_READER_MODULE'] == 'rc522_spi'
+    assert answers['ENABLE_ONOFF_SHIM'] == 'false'
     assert answers['ENABLE_WEBAPP'] == 'true'
     assert answers['ENABLE_STATIC_IP'] == 'false'
     assert answers['ENABLE_AUTOHOTSPOT'] == 'false'
@@ -71,6 +73,7 @@ def test_custom_setup_configures_sound_card_hotspot_and_extras(run_installer, di
         (0, 'hifiberry'),
         (0, 'hifiberry-dacplus'),
         (0, 'none'),
+        (0, 'none'),           # no power button
         (0, 'hotspot\\nstatic'),
         (0, ''),               # a fixed IP address cannot be combined with the hotspot
         (0, 'Kids Box'),
@@ -99,7 +102,7 @@ def test_custom_setup_configures_sound_card_hotspot_and_extras(run_installer, di
 def test_hotspot_gets_a_generated_password_and_host_name(run_installer, dialogs):
     interview(
         run_installer, dialogs,
-        (0, 'custom'), (0, 'onboard'), (0, 'none'),
+        (0, 'custom'), (0, 'onboard'), (0, 'none'), (0, 'none'),
         (0, 'hotspot'),
         (0, 'Phoniebox_Hotspot_test-box'),
         (0, 'keep-the-default'),
@@ -108,7 +111,7 @@ def test_hotspot_gets_a_generated_password_and_host_name(run_installer, dialogs)
         (0, 'Install'),
     )
 
-    ssid_prompt, password_prompt = dialogs.calls()[4], dialogs.calls()[5]
+    ssid_prompt, password_prompt = dialogs.calls()[5], dialogs.calls()[6]
     assert ssid_prompt[-1] == 'Phoniebox_Hotspot_test-box'
     generated = password_prompt[-1]
     assert generated != 'PlayItLoud!'
@@ -118,7 +121,7 @@ def test_hotspot_gets_a_generated_password_and_host_name(run_installer, dialogs)
 def test_spotify_guides_through_both_credentials(run_installer, dialogs, tmp_path):
     answers = interview(
         run_installer, dialogs,
-        (0, 'custom'), (0, 'onboard'), (0, 'none'),
+        (0, 'custom'), (0, 'onboard'), (0, 'none'), (0, 'none'),
         (0, ''),
         (0, 'spotify'),
         (0, ''),               # Spotify needs the Web App
@@ -138,9 +141,9 @@ def test_spotify_guides_through_both_credentials(run_installer, dialogs, tmp_pat
     assert answers['SPOTIFY_DEVICE_NAME'] == 'Kids Room'
     assert answers['SPOTIFY_SOLOIST_API_KEY'] == 'secret-soloist-key'
 
-    key_prompt = dialogs.calls()[7]
+    key_prompt = dialogs.calls()[8]
     assert '--passwordbox' in key_prompt
-    developer_app = dialogs.calls()[8]
+    developer_app = dialogs.calls()[9]
     assert any('http://127.0.0.1:3000/api/v1/spotify/oauth/callback' in arg for arg in developer_app)
 
     saved = (tmp_path / 'answers.conf').read_text()
@@ -156,13 +159,13 @@ def test_spotify_guides_through_both_credentials(run_installer, dialogs, tmp_pat
 def test_unsupported_extras_are_not_offered(run_installer, dialogs, environment):
     interview(
         run_installer, dialogs,
-        (0, 'custom'), (0, 'onboard'), (0, 'none'), (0, ''),
+        (0, 'custom'), (0, 'onboard'), (0, 'none'), (0, 'none'), (0, ''),
         (0, 'webapp'),
         (0, 'Install'),
         env=environment,
     )
 
-    extras = dialogs.calls()[4]
+    extras = dialogs.calls()[5]
     assert '--checklist' in extras
     assert 'spotify' not in extras
     if environment.get('TEST_ARCHITECTURE') == 'armv6':
@@ -172,7 +175,7 @@ def test_unsupported_extras_are_not_offered(run_installer, dialogs, environment)
 def test_review_returns_to_the_summary_after_a_change(run_installer, dialogs):
     answers = interview(
         run_installer, dialogs,
-        (0, 'recommended'), (0, 'onboard'), (0, 'none'),
+        (0, 'recommended'), (0, 'onboard'), (0, 'none'), (0, 'none'),
         (0, 'Audio'),
         (0, 'bluetooth'),
         (0, 'Install'),
@@ -180,7 +183,7 @@ def test_review_returns_to_the_summary_after_a_change(run_installer, dialogs):
 
     assert answers['DISABLE_BLUETOOTH'] == 'false'
     assert answers['DISABLE_ONBOARD_AUDIO'] == 'false'
-    assert len(dialogs.calls()) == 6
+    assert len(dialogs.calls()) == 7
 
 
 def test_back_returns_to_the_previous_question(run_installer, dialogs):
@@ -191,11 +194,49 @@ def test_back_returns_to_the_previous_question(run_installer, dialogs):
         (1, ''),               # Back from the RFID question
         (0, 'onboard'),
         (0, 'generic_usb'),
+        (0, 'none'),
         (0, 'Install'),
     )
 
     assert answers['DISABLE_ONBOARD_AUDIO'] == 'false'
     assert answers['RFID_READER_MODULE'] == 'generic_usb'
+
+
+@pytest.mark.parametrize('setup_type, steps', [
+    ('recommended', 4),
+    ('custom', 6),
+])
+def test_both_setups_ask_for_the_power_button(run_installer, dialogs, setup_type, steps):
+    answers = [(0, setup_type), (0, 'onboard'), (0, 'none'), (0, 'onoff_shim')]
+    if setup_type == 'custom':
+        answers += [(0, ''), (0, 'webapp')]
+    answers.append((0, 'Install'))
+
+    values = interview(run_installer, dialogs, *answers)
+
+    assert values['ENABLE_ONOFF_SHIM'] == 'true'
+    power = dialogs.calls()[3]
+    assert f'Step 3 of {steps}: Power button' in ' '.join(power)
+    assert 'onoff_shim' in power and 'none' in power
+    assert 'Pimoroni OnOff SHIM' in dialogs.calls()[-1]
+
+
+def test_power_button_can_be_changed_in_the_summary(run_installer, dialogs):
+    answers = interview(
+        run_installer, dialogs,
+        (0, 'recommended'), (0, 'onboard'), (0, 'none'),
+        (1, ''),               # Back from the power button question
+        (0, 'none'),
+        (0, 'onoff_shim'),
+        (0, 'Power'),
+        (0, 'none'),
+        (0, 'Install'),
+    )
+
+    assert answers['ENABLE_ONOFF_SHIM'] == 'false'
+    review = dialogs.calls()[-1]
+    assert 'Power' in review and 'No power button' in review
+    assert dialogs.calls()[-2][dialogs.calls()[-2].index('--default-item') + 1] == 'onoff_shim'
 
 
 def test_existing_mpd_configuration_can_be_kept(run_installer, dialogs, tmp_path):
@@ -204,6 +245,7 @@ def test_existing_mpd_configuration_can_be_kept(run_installer, dialogs, tmp_path
         run_installer, dialogs,
         (0, 'recommended'), (0, 'onboard'),
         (1, ''),               # keep the existing MPD configuration
+        (0, 'none'),
         (0, 'none'),
         (0, 'Install'),
         env={'MPD_CONF_PATH': str(tmp_path / 'mpd.conf')},

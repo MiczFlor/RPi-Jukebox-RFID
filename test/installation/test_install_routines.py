@@ -2,6 +2,8 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
+
 
 ROOT = Path(__file__).parents[2]
 ROUTINES = ROOT / 'installation' / 'routines'
@@ -9,6 +11,7 @@ ROUTINES = ROOT / 'installation' / 'routines'
 HARNESS = r'''
 source "$1"
 log() { :; }
+print_verify_installation() { :; }
 print_c() { printf '%s\n' "$1"; }
 print_lc() { printf '%s\n' "$1"; }
 exit_on_error() { printf 'ERROR: %s\n' "$1"; exit 1; }
@@ -87,3 +90,80 @@ printf '%b\n' "$FIN_MESSAGE"
     assert 'systemctl --user stop jukebox-daemon' in result.stdout
     assert ('/home/pi/RPi-Jukebox-RFID/installation/components/setup_rfid_reader.sh '
             '--reader generic_usb') in result.stdout
+
+
+ONOFF_SHIM_LINES = (
+    '\n[all]\n'
+    '# Phoniebox: Pimoroni OnOff SHIM\n'
+    'dtoverlay=gpio-shutdown,gpio_pin=17,active_low=1,gpio_pull=up,debounce=1000\n'
+    'dtoverlay=gpio-poweroff,gpiopin=4,active_low=1,input=1\n'
+)
+
+
+def test_onoff_shim_overlays_are_added_once(tmp_path):
+    config = tmp_path / 'config.txt'
+    config.write_text('dtparam=audio=on\n[cm4]\notg_mode=1\n')
+
+    code = 'ENABLE_ONOFF_SHIM=true\nsetup_onoff_shim\nsetup_onoff_shim\nprintf "FIN=%s\\n" "$FIN_MESSAGE"'
+    result = run('setup_onoff_shim.sh', code, tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert config.read_text() == 'dtparam=audio=on\n[cm4]\notg_mode=1\n' + ONOFF_SHIM_LINES
+    assert 'FIN=\n' in result.stdout
+
+
+def test_onoff_shim_is_skipped_unless_chosen(tmp_path):
+    config = tmp_path / 'config.txt'
+    config.write_text('dtparam=audio=on\n')
+
+    result = run('setup_onoff_shim.sh', 'ENABLE_ONOFF_SHIM=false\nsetup_onoff_shim', tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert config.read_text() == 'dtparam=audio=on\n'
+
+
+@pytest.mark.parametrize('existing', [
+    'dtoverlay=gpio-shutdown',
+    'dtoverlay=gpio-shutdown,gpio_pin=3',
+    'dtoverlay=gpio-poweroff,gpiopin=26',
+    'dtoverlay=w1-gpio',
+    'dtoverlay=w1-gpio,gpiopin=4',
+    'dtoverlay=w1-gpio-pullup,pullup=1,gpiopin=4',
+])
+def test_onoff_shim_leaves_conflicting_overlays_alone(tmp_path, existing):
+    config = tmp_path / 'config.txt'
+    config.write_text(f'dtparam=audio=on\n{existing}\n')
+
+    code = 'ENABLE_ONOFF_SHIM=true\nsetup_onoff_shim\nprintf "FIN=%s\\n" "$FIN_MESSAGE"'
+    result = run('setup_onoff_shim.sh', code, tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert config.read_text() == f'dtparam=audio=on\n{existing}\n'
+    assert f"FIN=The OnOff SHIM was not set up: '{existing}'" in result.stdout
+
+
+@pytest.mark.parametrize('other_pin', [
+    'dtoverlay=w1-gpio,gpiopin=14',
+    'dtoverlay=w1-gpio,gpiopin=44',
+    '#dtoverlay=gpio-shutdown',
+    'dtoverlay=gpio-ir,gpio_pin=18',
+])
+def test_onoff_shim_ignores_other_pins_and_comments(tmp_path, other_pin):
+    config = tmp_path / 'config.txt'
+    config.write_text(f'{other_pin}\n')
+
+    result = run('setup_onoff_shim.sh', 'ENABLE_ONOFF_SHIM=true\nsetup_onoff_shim', tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert config.read_text() == f'{other_pin}\n' + ONOFF_SHIM_LINES
+
+
+def test_onoff_shim_stops_on_a_damaged_configuration(tmp_path):
+    config = tmp_path / 'config.txt'
+    config.write_text('# Phoniebox: Pimoroni OnOff SHIM\n')
+
+    result = run('setup_onoff_shim.sh', 'ENABLE_ONOFF_SHIM=true\nsetup_onoff_shim', tmp_path)
+
+    assert result.returncode == 1
+    assert 'dtoverlay=gpio-shutdown' in result.stdout
+    assert 'is missing or set more than once' in result.stdout

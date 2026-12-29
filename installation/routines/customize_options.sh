@@ -16,6 +16,11 @@ AUDIO_CHOICES=(
   later     "Not sure yet - set it up after the installation"
 )
 
+POWER_BUTTON_CHOICES=(
+  none       "No power button"
+  onoff_shim "Pimoroni OnOff SHIM (uses GPIO 4 and GPIO 17)"
+)
+
 ### Detection and defaults
 
 _detect_network() {
@@ -66,9 +71,9 @@ _spotify_supported() {
 
 _interview_flow() {
   if [[ "$SETUP_TYPE" == "custom" ]]; then
-    echo "audio rfid network extras review"
+    echo "audio rfid power network extras review"
   else
-    echo "audio rfid review"
+    echo "audio rfid power review"
   fi
 }
 
@@ -88,7 +93,7 @@ _interview_neighbour() {
 
 _interview_section() {
   local name="$1" flow i
-  local -A names=([audio]="Audio" [rfid]="RFID reader" [network]="Network" [extras]="Extras" [review]="Summary")
+  local -A names=([audio]="Audio" [rfid]="RFID reader" [power]="Power button" [network]="Network" [extras]="Extras" [review]="Summary")
   read -r -a flow <<< "$(_interview_flow)"
   for i in "${!flow[@]}"; do
     if [[ "${flow[i]}" == "$name" ]]; then
@@ -132,7 +137,7 @@ Nothing has been installed or changed yet." "Quit" "Continue"; then
 _step_setup_type() {
   UI_BACKTITLE="Phoniebox future3  ${UI_SEPARATOR}  Setup type"
   ui_menu "How would you like to set up your Phoniebox?" "$SETUP_TYPE" \
-    recommended "Recommended - two questions about your hardware" \
+    recommended "Recommended - three questions about your hardware" \
     custom      "Custom - also choose network options and extras" || return
   SETUP_TYPE=$UI_RESULT
 }
@@ -198,6 +203,23 @@ Enter keeps the defaults." \
   else
     ENABLE_RFID_READER=true
     RFID_READER_MODULE=$UI_RESULT
+  fi
+}
+
+_step_power() {
+  _interview_section power
+  local current="none"
+  [[ "$ENABLE_ONOFF_SHIM" == "true" ]] && current="onoff_shim"
+  ui_menu "Is a power button add-on connected to your Pi?
+
+With the OnOff SHIM, a press switches the Phoniebox on.
+Holding the button for 1 second shuts it down safely and
+then cuts the power." \
+    "$current" "${POWER_BUTTON_CHOICES[@]}" || return
+  if [[ "$UI_RESULT" == "onoff_shim" ]]; then
+    ENABLE_ONOFF_SHIM=true
+  else
+    ENABLE_ONOFF_SHIM=false
   fi
 }
 
@@ -444,6 +466,14 @@ _rfid_summary() {
   fi
 }
 
+_power_summary() {
+  if [[ "$ENABLE_ONOFF_SHIM" == "true" ]]; then
+    echo "Pimoroni OnOff SHIM"
+  else
+    echo "No power button"
+  fi
+}
+
 _network_summary() {
   local hotspot="No hotspot" address="dynamic IP address"
   [[ "$ENABLE_AUTOHOTSPOT" == "true" ]] && hotspot="Hotspot '${AUTOHOTSPOT_SSID}'"
@@ -473,12 +503,13 @@ _step_review() {
   local items=(
     Audio   "$(_audio_summary)"
     RFID    "$(_rfid_summary)"
+    Power   "$(_power_summary)"
     Network "$(_network_summary)"
     Extras  "$(_extras_summary)"
     Install "Start now - about $(estimate_install_minutes) minutes, no more questions"
   )
   _ui --ok-button "Select" --cancel-button "Quit" --default-item "Install" \
-    --menu "$text" "$(_ui_box_height $(( $(_ui_text_lines "$text") + 6 )))" "$UI_WIDTH" 5 "${items[@]}" || return
+    --menu "$text" "$(_ui_box_height $(( $(_ui_text_lines "$text") + 7 )))" "$UI_WIDTH" 6 "${items[@]}" || return
   INTERVIEW_REVIEW_CHOICE=$UI_RESULT
 }
 
@@ -489,7 +520,7 @@ _interview_run() {
       setup_type)
         if _step_setup_type; then step="audio"; else interview_confirm_quit; fi
         ;;
-      audio|rfid|network|extras)
+      audio|rfid|power|network|extras)
         direction=1
         "_step_${step}" || direction=-1
         if [[ "$INTERVIEW_EDITING" == "true" ]]; then
@@ -507,6 +538,7 @@ _interview_run() {
         case "$INTERVIEW_REVIEW_CHOICE" in
           Audio) step="audio"; INTERVIEW_EDITING=true ;;
           RFID) step="rfid"; INTERVIEW_EDITING=true ;;
+          Power) step="power"; INTERVIEW_EDITING=true ;;
           Network) step="network"; INTERVIEW_EDITING=true ;;
           Extras) step="extras"; INTERVIEW_EDITING=true ;;
           Install) break ;;
