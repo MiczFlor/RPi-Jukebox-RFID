@@ -126,6 +126,10 @@ clear_c() {
 #   a command || exit_on_error
 #   a command || exit_on_error "Execution of command failed"
 exit_on_error () {
+  # Close the progress view, so the error stays visible
+  if declare -F progress_stop > /dev/null; then
+    progress_stop
+  fi
   print_lc "\n****************************************"
   print_lc "ERROR OCCURRED!
 A non-recoverable error occurred.
