@@ -1,4 +1,5 @@
 import importlib
+import logging
 import sys
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from ruamel.yaml import YAML
 
 import jukebox.cfghandler
 import jukebox.plugs as plugs
+from jukebox.callingback import CallbackHandler
 from components.recorder.feedback import EVENTS
 from components.recorder.state import Policy
 
@@ -49,6 +51,33 @@ def test_build_service_reads_the_configuration(plugin_module, configure):
     assert service.config.check_capture_device is False
     assert handler.getn('recorder', 'sounds', 'start') == '../../resources/audio/recorder/start.wav'
     assert handler.getn('recorder', 'speech_texts', 'saved') == 'Saved'
+
+
+def test_service_reports_states_and_events_to_the_callbacks(plugin_module, configure, monkeypatch):
+    configure()
+    calls = []
+    for name in ('state_callbacks', 'event_callbacks'):
+        handler = CallbackHandler(name, logging.getLogger('test.recorder'))
+        handler.register(lambda value, name=name: calls.append((name, value)))
+        monkeypatch.setattr(plugin_module.events, name, handler)
+
+    service = plugin_module._build_service()
+    service._on_state('armed')
+    service._feedback('saved')
+
+    assert calls == [('state_callbacks', 'armed'), ('event_callbacks', 'saved')]
+
+
+def test_event_callbacks_run_before_the_sound(plugin_module, monkeypatch):
+    calls = []
+    handler = CallbackHandler('event_callbacks', logging.getLogger('test.recorder'))
+    handler.register(lambda event: calls.append(('callback', event)))
+    monkeypatch.setattr(plugin_module.events, 'event_callbacks', handler)
+
+    feedback = plugin_module._with_event_callbacks(lambda event: calls.append(('sound', event)))
+    feedback('start')
+
+    assert calls == [('callback', 'start'), ('sound', 'start')]
 
 
 def test_an_invalid_policy_falls_back_to_block(plugin_module, configure):

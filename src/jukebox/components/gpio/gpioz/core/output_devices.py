@@ -15,12 +15,17 @@ For examples how to use the devices from the configuration files, see
 [GPIO: Output Devices](../../builders/gpio.md#output-devices).
 """
 
-from typing import Optional, List
+import logging
+import threading
+from typing import Optional, List, Sequence, Tuple
 
 import gpiozero
+from gpiozero.pins.mock import MockFactory
 from gpiozero.threads import GPIOThread
 from gpiozero.tones import Tone
 from itertools import repeat
+
+logger = logging.getLogger('jb.gpioz')
 
 
 class NameMixin(object):
@@ -155,6 +160,161 @@ class RGBLED(NameMixin, gpiozero.RGBLED):
         self._blink_device(*args, **kwargs)
         for led, v in zip(self._leds, current_value):
             led._write(v)
+
+
+#: SPI clock for WS2812 LEDs. One SPI byte encodes one LED bit, so an LED bit takes 1.25 µs
+WS2812_SPI_HZ = 6_400_000
+#: SPI bytes for an LED bit 0 (short high pulse) and 1 (long high pulse). Each byte ends low,
+#: so a short pause between two bytes cannot turn a 0 into a 1
+WS2812_BITS = (0xC0, 0xF8)
+#: Low bytes in front of the data, so the first bit starts from a low line
+WS2812_LEAD_BYTES = 4
+#: Low bytes after the data: the LEDs take over the new colour after more than 300 µs low
+WS2812_RESET_BYTES = 250
+#: Most LEDs that fit into one transfer of the spidev driver (4096 bytes)
+WS2812_MAX_COUNT = (4096 - WS2812_LEAD_BYTES - WS2812_RESET_BYTES) // 24
+
+Color = Tuple[float, float, float]
+
+
+def encode_ws2812(color: Color, count: int, brightness: float, order: str = 'GRB') -> bytes:
+    """Encode one colour for *count* WS2812 LEDs as SPI data, including the reset
+
+    :param color: Red, green and blue from 0 to 1
+    :param brightness: Scales the colour, from 0 to 1
+    :param order: Order in which the LEDs expect the colours. WS2812B LEDs use GRB
+    """
+    levels = dict(zip('RGB', (round(value * brightness * 255) for value in color)))
+    pixel = bytes(WS2812_BITS[(levels[channel] >> shift) & 1] for channel in order for shift in range(7, -1, -1))
+    return bytes(WS2812_LEAD_BYTES) + pixel * count + bytes(WS2812_RESET_BYTES)
+
+
+def _check_color(color) -> Color:
+    if isinstance(color, (str, bytes)) or not isinstance(color, Sequence) or len(color) != 3:
+        raise ValueError(f"A colour has three values (red, green, blue), not {color!r}")
+    if not all(isinstance(value, (int, float)) and 0 <= value <= 1 for value in color):
+        raise ValueError(f"Colour values go from 0 to 1, not {color!r}")
+    return tuple(float(value) for value in color)
+
+
+class WS2812:
+    """
+    Addressable RGB LEDs (WS2812, WS2812B, NeoPixel) on the MOSI pin of an SPI bus
+
+    Needs no root rights: the user needs access to ``/dev/spidevX.Y`` (group ``spi``). All LEDs show
+    the same colour. See [Status light](../../builders/status-light.md) for wiring and setup.
+
+    :param spi_bus: SPI bus. Bus 1 (``dtoverlay=spi1-1cs``) sends the data on GPIO 20
+    :param spi_device: Chip select of the bus. The LEDs do not use it, but it reserves its pin
+    :param count: Number of LEDs
+    :param brightness: Scales all colours, from 0 to 1
+    :param order: Order in which the LEDs expect the colours. WS2812B LEDs use GRB
+    :param pin_factory: The GPIOZero pin factory. A mock factory only records the colours.
+        This parameter cannot be set through the configuration file
+    :param name: The name of the device for use in error messages. This parameter cannot be set explicitly
+        through the configuration file
+    """
+
+    def __init__(self, spi_bus=1, spi_device=0, count=1, brightness=0.4, order='GRB', pin_factory=None, name=None):
+        if not isinstance(count, int) or not 1 <= count <= WS2812_MAX_COUNT:
+            raise ValueError(f"count must be between 1 and {WS2812_MAX_COUNT}, not {count!r}")
+        if not isinstance(brightness, (int, float)) or not 0 <= brightness <= 1:
+            raise ValueError(f"brightness must be between 0 and 1, not {brightness!r}")
+        if not isinstance(order, str) or sorted(order.upper()) != ['B', 'G', 'R']:
+            raise ValueError(f"order must contain R, G and B once each, e.g. 'GRB', not {order!r}")
+        self._name = 'Unnamed' if name is None else name
+        self._count = count
+        self._brightness = float(brightness)
+        self._order = order.upper()
+        self._color: Color = (0.0, 0.0, 0.0)
+        self._lock = threading.Lock()
+        self._closed = False
+        self._write_failed = False
+        self._spi = None if isinstance(pin_factory, MockFactory) else self._open(spi_bus, spi_device)
+        self.off()
+
+    def _open(self, bus, device):
+        path = f"/dev/spidev{bus}.{device}"
+        try:
+            import spidev
+        except ImportError:
+            logger.error(f"({self._name}) The status light needs the Python package 'spidev'. "
+                         f"Install it in the Phoniebox environment: pip install spidev")
+            return None
+        spi = spidev.SpiDev()
+        try:
+            spi.open(bus, device)
+        except FileNotFoundError:
+            logger.error(f"({self._name}) {path} does not exist. Enable the SPI bus in /boot/firmware/config.txt "
+                         f"(SPI1: 'dtoverlay=spi1-1cs') and reboot")
+            return None
+        except PermissionError:
+            logger.error(f"({self._name}) No permission to use {path}. Add the user to the group 'spi'")
+            return None
+        except OSError as error:
+            logger.error(f"({self._name}) Cannot open {path}: {error}")
+            return None
+        spi.mode = 0
+        spi.max_speed_hz = WS2812_SPI_HZ
+        return spi
+
+    @property
+    def name(self):
+        return self._name
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    @property
+    def color(self) -> Color:
+        """The colour of all LEDs as (red, green, blue), each from 0 to 1"""
+        return self._color
+
+    @color.setter
+    def color(self, value):
+        color = _check_color(value)
+        with self._lock:
+            if self._closed:
+                return
+            self._write(color)
+
+    #: Same as :attr:`color`, like :class:`RGBLED`
+    value = color
+
+    @property
+    def is_lit(self) -> bool:
+        return any(self._color)
+
+    def on(self):
+        """White"""
+        self.color = (1, 1, 1)
+
+    def off(self):
+        self.color = (0, 0, 0)
+
+    def close(self):
+        """Switch the LEDs off and release the SPI bus"""
+        with self._lock:
+            if self._closed:
+                return
+            self._write((0.0, 0.0, 0.0))
+            self._closed = True
+            if self._spi is not None:
+                self._spi.close()
+                self._spi = None
+
+    def _write(self, color: Color):
+        self._color = color
+        if self._spi is None:
+            return
+        try:
+            self._spi.writebytes2(encode_ws2812(color, self._count, self._brightness, self._order))
+            self._write_failed = False
+        except OSError as error:
+            if not self._write_failed:
+                logger.error(f"({self._name}) Writing to the LEDs failed: {error}")
+            self._write_failed = True
 
 
 class TonalBuzzer(NameMixin, gpiozero.TonalBuzzer):

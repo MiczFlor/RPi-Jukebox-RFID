@@ -14,6 +14,7 @@ import gpiozero.pins
 from gpiozero.pins.mock import MockFactory, MockPWMPin
 import components.gpio.gpioz.core.input_devices
 import components.gpio.gpioz.plugin.connectivity
+import components.gpio.gpioz.plugin.statuslight  # noqa: F401  (connect function)
 
 import jukebox.plugs as plugin
 import jukebox.cfghandler

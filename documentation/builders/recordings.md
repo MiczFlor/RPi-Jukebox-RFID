@@ -54,6 +54,8 @@ If the box plays the "full" sound, the card already holds a recording. Use anoth
 
 To cancel before recording starts, tap the Record card again or simply wait 15 seconds.
 
+A [status light](./status-light.md) can show the recorder state as well: red flashing while the box waits for a card, red while it records, and green when the recording is saved.
+
 ### Erase
 
 1. Tap the **Eraser card**.

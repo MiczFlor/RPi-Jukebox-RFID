@@ -56,13 +56,15 @@ class RecorderService:
     ``player_is_playing()``, ``pause_player_if_playing()`` and ``publish(topic, payload)``.
     *feedback* is called with an event name from :data:`feedback.EVENTS`.
     *capture_factory* is called with the capture exit callback and returns a :class:`capture.Capture`.
+    *on_state* is called with the state name whenever the state changes, before the sound of the change.
     """
 
     def __init__(self, config: RecorderConfig, store: RecordingStore, feedback: Callable[[str], None], host,
                  *, capture_factory, clock: Callable[[], float] = time.monotonic,
                  timer_factory=threading.Timer, spawn=_spawn_thread,
                  capture_device_available: Callable[[], bool] = has_capture_device,
-                 tick_seconds: Optional[float] = 1.0, shutdown_timeout: float = 10.0):
+                 tick_seconds: Optional[float] = 1.0, shutdown_timeout: float = 10.0,
+                 on_state: Optional[Callable[[str], None]] = None):
         self.config = config
         self._store = store
         self._feedback = feedback
@@ -73,6 +75,10 @@ class RecorderService:
         self._capture_device_available = capture_device_available
         self._tick_seconds = tick_seconds
         self._shutdown_timeout = shutdown_timeout
+        self._on_state = on_state
+        #: Serializes the state reports, so they arrive in order and each state once
+        self._notify_lock = threading.RLock()
+        self._notified_state: Optional[State] = None
         self._lock = threading.RLock()
         self._machine = RecorderMachine(config.policy, config.timeouts)
         self._capture = capture_factory(self._on_capture_exit)
@@ -239,6 +245,9 @@ class RecorderService:
             result = step()
             after = self._machine.state
         effects = result.effects if isinstance(result, Decision) else (result or ())
+        if after is not before:
+            # Before the effects, so a status light changes together with the sound
+            self._notify_state()
         self._execute(effects)
         if effects or after is not before:
             self._publish_state()
@@ -249,7 +258,22 @@ class RecorderService:
             self._handlers[type(effect)](effect)
 
     def _publish_state(self) -> None:
+        self._notify_state()
         self._host.publish(TOPIC_STATE, self.get_state())
+
+    def _notify_state(self) -> None:
+        """Report the current state to *on_state*, unless it has been reported already"""
+        if self._on_state is None:
+            return
+        with self._notify_lock:
+            state = self.state
+            if state is self._notified_state:
+                return
+            self._notified_state = state
+            try:
+                self._on_state(state.value)
+            except Exception:
+                logger.exception('A recorder state callback failed')
 
     def _recordings_changed(self) -> None:
         self._host.publish(TOPIC_RECORDINGS, time.time())
