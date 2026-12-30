@@ -50,8 +50,9 @@ def with_espeak(text, lang=None, speed=None, speak_punct=None, voice=None):
 
     command = 'espeak -v%s+%s -s%s %s "%s" 2>>/dev/null' % (lang, voice, speed, speak_punct, text)
     logger.info(f"Command: '{command}'")
-    run_unix_command(command)
+    return run_unix_command(command)
 
 
 def say(text, lang=None, speed=None, speak_punct=None, voice=None):
-    with_espeak(text, lang, speed, speak_punct, voice)
+    """Speak *text*. Returns the espeak process, so callers can wait for it to finish"""
+    return with_espeak(text, lang, speed, speak_punct, voice)

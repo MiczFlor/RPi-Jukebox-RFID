@@ -77,6 +77,25 @@ placed on the reader, the volume is increased.
     ignore_card_removal_action: true
 ```
 
+## Recorder cards
+
+The [kid recorder](./recordings.md) uses three aliases:
+
+``` yaml
+'1001':
+    # Record card: arm the recorder, then tap a free card to record onto it
+    alias: recorder_start
+'1002':
+    # Eraser card: tap a recording card, then tap it again to erase the recording
+    alias: recorder_erase
+'1003':
+    # Written by the recorder when a recording is saved onto card '1003'
+    alias: play_recording
+    args: [Recordings/2026-12-21_153012]
+```
+
+A `play_recording` card whose recording folder no longer exists counts as free, so a new recording can be made onto it.
+
 ## Full RPC action specification
 
 You have seen some examples card actions using the *alias*

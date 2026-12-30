@@ -325,14 +325,16 @@ class PlayerMPD:
         return value
 
     @plugs.tag
-    def update(self):
+    def update(self, folder=None):
+        """Start a library rescan, limited to *folder* when given. Returns the MPD update job id"""
         with self.mpd_lock:
-            state = self.mpd_client.update()
+            state = self.mpd_client.update() if folder is None else self.mpd_client.update(folder)
         return state
 
     @plugs.tag
-    def update_wait(self):
-        state = self.update()
+    def update_wait(self, folder=None):
+        """Rescan like :meth:`update` and wait until MPD has finished"""
+        state = self.update(folder)
         self._db_wait_for_update(state)
         return state
 

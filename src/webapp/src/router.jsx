@@ -8,6 +8,7 @@ import Grid from '@mui/material/Grid';
 const Cards = lazy(() => import('./components/Cards'));
 const Library = lazy(() => import('./components/Library'));
 const Player = lazy(() => import('./components/Player'));
+const Recordings = lazy(() => import('./components/Recordings'));
 const Settings = lazy(() => import('./components/Settings'));
 
 const Router = () => {
@@ -32,6 +33,10 @@ const Router = () => {
           <Route
             path="cards/*"
             element={<Cards/>}
+          />
+          <Route
+            path="recordings/*"
+            element={<Recordings/>}
           />
           <Route
             path="settings/*"

@@ -31,7 +31,9 @@
           "prev_song": "Previous song",
           "shuffle": "Shuffle",
           "repeat": "Repeat",
-          "toggle": "Toggle Play/Pause"
+          "toggle": "Toggle Play/Pause",
+          "recorder_start": "Record card",
+          "recorder_erase": "Eraser card"
         }
       },
       "controls-selector": {
@@ -45,7 +47,9 @@
           "audio": "Audio & Volume",
           "host": "System",
           "timers": "Timers",
-          "synchronisation": "Synchronisation"
+          "synchronisation": "Synchronisation",
+          "recordings": "Play recording",
+          "recorder": "Recorder"
         }
       },
       "actions": {
@@ -95,6 +99,10 @@
             "label-enable": "Enable",
             "label-disable": "Disable"
           }
+        },
+        "recordings": {
+          "button-label": "Choose recording",
+          "no-recording-selected": "No recording selected"
         }
       }
     },
@@ -112,7 +120,9 @@
       "no-card-id": "No card ID"
     },
     "list": {
-      "no-cards-registered": "No cards registered!"
+      "no-cards-registered": "No cards registered!",
+      "recording": "Recording · {{created}} · {{duration}}",
+      "recording-missing": "Recording missing"
     },
     "overview": {
       "cards": "Cards",
@@ -252,7 +262,8 @@
     "start": "Start",
     "library": "Library",
     "cards": "Cards",
-    "settings": "Settings"
+    "settings": "Settings",
+    "recordings": "Recordings"
   },
   "player": {
     "controls": {
@@ -443,6 +454,50 @@
     },
     "systemcontrols": {
       "title": "System Controls"
+    }
+  },
+  "recordings": {
+    "overview": {
+      "title": "Recordings",
+      "loading-error": "An error occurred while loading recordings.",
+      "action-error": "The action failed."
+    },
+    "list": {
+      "empty": "No recordings yet. Tap the Record card and then a free card to start recording.",
+      "play": "Play",
+      "assign": "Assign to card",
+      "delete": "Delete",
+      "restore": "Restore",
+      "purge": "Delete permanently"
+    },
+    "status": {
+      "assigned": "On card {{cards}}",
+      "unassigned": "Unassigned",
+      "trash_one": "In trash, deleted in {{count}} day",
+      "trash_other": "In trash, deleted in {{count}} days",
+      "trash-kept": "In trash"
+    },
+    "status-line": {
+      "armed": "Tap a free card to start recording",
+      "recording": "Recording {{elapsed}} / {{max}}",
+      "paused": "Recording paused at {{elapsed}}",
+      "saving": "Saving the recording …",
+      "erase_armed": "Tap a recording card to erase it",
+      "erase_confirm": "Tap the card again to erase it"
+    },
+    "selection-header": {
+      "title": "Choose a recording"
+    },
+    "dialogs": {
+      "delete": {
+        "title": "Delete recording?",
+        "description": "The recording moves to the trash.",
+        "description-cards": "The recording moves to the trash and these cards become free: {{cards}}"
+      },
+      "purge": {
+        "title": "Delete permanently?",
+        "description": "The recording is deleted and cannot be restored."
+      }
     }
   }
 }

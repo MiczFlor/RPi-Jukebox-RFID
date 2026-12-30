@@ -308,6 +308,41 @@ const commands = {
     method: 'sync_change_on_rfid_scan',
     argKeys: ['option']
   },
+
+  // Recorder
+  play_recording: {
+    _package: 'recorder',
+    plugin: 'play_recording',
+    argKeys: ['folder'],
+  },
+  recorder_start: {
+    _package: 'recorder',
+    plugin: 'arm_record',
+  },
+  recorder_erase: {
+    _package: 'recorder',
+    plugin: 'arm_erase',
+  },
+  recorderState: {
+    _package: 'recorder',
+    plugin: 'get_state',
+  },
+  listRecordings: {
+    _package: 'recorder',
+    plugin: 'list_recordings',
+  },
+  deleteRecording: {
+    _package: 'recorder',
+    plugin: 'delete_recording',
+  },
+  restoreRecording: {
+    _package: 'recorder',
+    plugin: 'restore_recording',
+  },
+  purgeRecording: {
+    _package: 'recorder',
+    plugin: 'purge_recording',
+  },
 };
 
 export default commands;
