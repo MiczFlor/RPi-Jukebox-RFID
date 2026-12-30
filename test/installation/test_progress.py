@@ -57,6 +57,7 @@ PROGRESS_TICK=0.2
 # Every step is a stub that reports itself
 INSTALL_STUBS = r'''
 customize_options() { :; }
+admin_rights_start() { echo "ADMIN RIGHTS ${PROGRESS_MODE}"; }
 show_install_start_message() { print_c "START MESSAGE"; }
 show_slow_hardware_message() { :; }
 for step in prepare_dependencies set_raspi_config setup_onoff_shim init_git_repo_from_tardir \
@@ -217,6 +218,8 @@ install
 ''')
 
     assert result.returncode == 0, result.stdout + result.stderr
+    # The password is asked before the view opens
+    assert result.stdout.index('ADMIN RIGHTS off') < result.stdout.index('STEP prepare_dependencies')
     steps = [line.split()[1:] for line in result.stdout.splitlines() if line.startswith('STEP ')]
     assert steps == [
         ['prepare_dependencies', 'view'], ['set_raspi_config', 'view'], ['init_git_repo_from_tardir', 'view'],
@@ -284,6 +287,20 @@ def test_plain_output_without_a_terminal(run_installer, dialogs, tmp_path):
     assert console.startswith('START MESSAGE\n[1/9] Operating system packages\n[2/9] Raspberry Pi settings\n')
     assert '[9/9] Clean up\nRFID QUESTIONS' in console
     assert 'STEP cleanup plain' in result.stdout
+
+
+def test_plain_output_shows_each_step_title_once(run_installer, dialogs, tmp_path):
+    result, console = run_install(run_installer, dialogs, tmp_path, view=False, code=r'''
+prepare_dependencies() { run_with_log_frame : "Prepare OS dependencies"; }
+setup_rfid_reader() { run_with_log_frame : "Install RFID Reader"; }
+install
+''')
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert '[1/9] Operating system packages\n[2/9]' in console
+    assert 'Prepare OS dependencies' not in console
+    # Outside the steps, titles show as before
+    assert console.endswith('Install RFID Reader\n')
 
 
 def test_plain_output_when_sudo_asks_for_a_password(run_installer, dialogs, tmp_path):

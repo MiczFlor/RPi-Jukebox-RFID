@@ -27,6 +27,7 @@ install() {
   clear_c
   customize_options
   clear_c
+  admin_rights_start
 
   local steps=() progress=() step label weight i
   while IFS='|' read -r step label weight; do
