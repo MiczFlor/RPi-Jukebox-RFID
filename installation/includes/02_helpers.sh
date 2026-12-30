@@ -51,11 +51,11 @@ run_with_log_frame() {
     local description="$2"
     log "\n\n"
     log "#########################################################"
-    # The progress view already shows the step
-    if [[ "${PROGRESS_MODE:-off}" == "view" ]]; then
-        log "${description}"
-    else
+    # The progress view or its "[n/N] step" line already shows the step
+    if [[ "${PROGRESS_MODE:-off}" == "off" ]]; then
         print_lc "${description}"
+    else
+        log "${description}"
     fi
 
     $1; # Executes the function passed as an argument

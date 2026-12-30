@@ -17,6 +17,7 @@ INSTALLER_SOURCES = [
     INSTALLATION / 'includes' / '06_answer_file.sh',
     INSTALLATION / 'includes' / '07_dialogs.sh',
     INSTALLATION / 'includes' / '08_progress.sh',
+    INSTALLATION / 'includes' / '09_admin_rights.sh',
     INSTALLATION / 'routines' / 'customize_options.sh',
 ]
 
