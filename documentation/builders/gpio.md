@@ -380,6 +380,20 @@ output_devices:
       pin: 18
 ```
 
+### Status light
+
+An addressable RGB LED (WS2812) or an RGB LED shows the Phoniebox state: a colour while it runs, the recorder
+states, and blinks for cards, player commands and the volume limits. See [Status light](./status-light.md).
+
+```yml
+output_devices:
+  StatusLight:
+    type: WS2812
+    kwargs:
+      spi_bus: 1
+    connect: gpio.gpioz.plugin.statuslight.connect
+```
+
 ### Bluetooth audio output LED
 
 Indicates the current audio output sink. LED is off when audio sink is primary sink, and

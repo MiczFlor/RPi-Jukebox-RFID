@@ -14,6 +14,7 @@ import jukebox.plugs as plugs
 import jukebox.publishing as publishing
 import jukebox.speaking_text
 
+from . import events
 from .capture import Capture
 from .cardkinds import ALIAS_PLAY
 from .feedback import EVENTS, Feedback
@@ -102,6 +103,14 @@ def _play_sound(path):
     plugs.call_ignore_errors('jingle', 'play', args=[path])
 
 
+def _with_event_callbacks(feedback):
+    """Run the event callbacks before *feedback* plays the sound of an event"""
+    def run(event):
+        events.event_callbacks.run_callbacks(event)
+        feedback(event)
+    return run
+
+
 def _build_service() -> RecorderService:
     library_root = components.player.get_music_library_path()
     if library_root is None:
@@ -133,8 +142,9 @@ def _build_service() -> RecorderService:
         policy=_policy(),
         timeouts=timeouts,
         check_capture_device=(device == 'default'))
-    return RecorderService(config, store, feedback, JukeboxHost(),
-                           capture_factory=lambda on_exit: Capture(device, sample_rate, on_exit=on_exit))
+    return RecorderService(config, store, _with_event_callbacks(feedback), JukeboxHost(),
+                           capture_factory=lambda on_exit: Capture(device, sample_rate, on_exit=on_exit),
+                           on_state=events.state_callbacks.run_callbacks)
 
 
 def _reader():

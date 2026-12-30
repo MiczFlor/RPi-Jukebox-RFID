@@ -110,6 +110,9 @@ class Rig:
     def __init__(self, tmp_path, spawn=None, **config):
         self.clock = Clock()
         self.sounds = []
+        self.states = []
+        #: Sounds and state reports in their order
+        self.timeline = []
         self.host = FakeHost()
         self.timers = []
         self.spawned = []
@@ -121,11 +124,19 @@ class Rig:
                     'timeouts': Timeouts(arm=15, pause=120, confirm=10, min_stop_after=2),
                     'check_capture_device': False, **config}
         self.service = RecorderService(
-            RecorderConfig(**settings), self.store, self.sounds.append, self.host,
+            RecorderConfig(**settings), self.store, self._sound, self.host,
             capture_factory=self._capture, clock=self.clock,
             timer_factory=lambda *args, **kwargs: FakeTimer(self.timers, *args, **kwargs),
             spawn=spawn or self._spawn, capture_device_available=lambda: self.device_available,
-            tick_seconds=None, shutdown_timeout=5)
+            tick_seconds=None, shutdown_timeout=5, on_state=self._state)
+
+    def _sound(self, event):
+        self.sounds.append(event)
+        self.timeline.append(('sound', event))
+
+    def _state(self, state):
+        self.states.append(state)
+        self.timeline.append(('state', state))
 
     def _capture(self, on_exit):
         self.capture = FakeCapture(on_exit)
@@ -203,6 +214,38 @@ def test_state_changes_are_published(rig):
 
     states = [payload['state'] for topic, payload in rig.host.published if topic == TOPIC_STATE]
     assert states == ['idle', 'armed', 'recording']
+
+
+def test_each_state_is_reported_once_before_its_sound(rig):
+    rig.record()
+
+    assert rig.timeline == [
+        ('state', 'idle'),
+        ('state', 'armed'), ('sound', 'armed'),
+        ('state', 'recording'), ('sound', 'start'),
+        ('state', 'saving'), ('sound', 'saved'),
+        ('state', 'idle'),
+    ]
+
+
+def test_pausing_is_reported_before_the_pause_sound(rig):
+    rig.start_recording()
+
+    rig.swipe('R')
+
+    assert rig.timeline[-2:] == [('state', 'paused'), ('sound', 'paused')]
+
+
+def test_a_failing_state_callback_does_not_stop_the_recorder(rig, monkeypatch):
+    def fail(state):
+        raise RuntimeError('LED gone')
+
+    monkeypatch.setattr(rig.service, '_on_state', fail)
+
+    rig.swipe('R')
+
+    assert rig.service.state is State.ARMED
+    assert rig.sounds == ['armed']
 
 
 def test_recording_card_plays_when_idle(rig):

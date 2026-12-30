@@ -22,6 +22,8 @@ tornado
 # where /sys/class/gpio/ is gone. See https://github.com/MiczFlor/RPi-Jukebox-RFID/issues/2313
 rpi-lgpio --no-binary=lgpio
 gpiozero
+# WS2812 status light on the SPI bus
+spidev
 
 # MQTT
 paho-mqtt
