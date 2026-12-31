@@ -70,7 +70,7 @@ class CoverartCacheManager:
             logger.error(f"Error reading MP3 file {mp3_file_path}: {e}")
             return (NO_COVER_ART_EXTENSION, b'')
 
-        for tag in audio_file.tags.values():
+        for tag in (audio_file.tags or {}).values():  # tags is None for files without ID3 tags
             if isinstance(tag, APIC):
                 if tag.mime and tag.data:
                     file_extension = 'jpg' if tag.mime == 'image/jpeg' else tag.mime.split('/')[-1]
