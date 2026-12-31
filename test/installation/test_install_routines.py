@@ -100,26 +100,62 @@ ONOFF_SHIM_LINES = (
 )
 
 
+ONOFF_SHIM_HOOK = ROOT / 'resources' / 'system' / 'onoff-shim-poweroff'
+
+
+def run_onoff_shim(code, tmp_path):
+    env = {'INSTALLATION_PATH': str(ROOT),
+           'ONOFF_SHIM_HOOK_PATH': str(tmp_path / 'system-shutdown' / 'onoff-shim-poweroff')}
+    return run('setup_onoff_shim.sh', code, tmp_path, env=env)
+
+
+def installed_hook(tmp_path):
+    return tmp_path / 'system-shutdown' / 'onoff-shim-poweroff'
+
+
 def test_onoff_shim_overlays_are_added_once(tmp_path):
     config = tmp_path / 'config.txt'
     config.write_text('dtparam=audio=on\n[cm4]\notg_mode=1\n')
 
     code = 'ENABLE_ONOFF_SHIM=true\nsetup_onoff_shim\nsetup_onoff_shim\nprintf "FIN=%s\\n" "$FIN_MESSAGE"'
-    result = run('setup_onoff_shim.sh', code, tmp_path)
+    result = run_onoff_shim(code, tmp_path)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert config.read_text() == 'dtparam=audio=on\n[cm4]\notg_mode=1\n' + ONOFF_SHIM_LINES
     assert 'FIN=\n' in result.stdout
 
 
+def test_onoff_shim_installs_the_shutdown_hook(tmp_path):
+    (tmp_path / 'config.txt').write_text('dtparam=audio=on\n')
+
+    result = run_onoff_shim('ENABLE_ONOFF_SHIM=true\nsetup_onoff_shim', tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    hook = installed_hook(tmp_path)
+    assert hook.read_bytes() == ONOFF_SHIM_HOOK.read_bytes()
+    assert os.access(hook, os.X_OK)
+
+
+def test_onoff_shim_adds_the_hook_to_an_existing_setup(tmp_path):
+    config = tmp_path / 'config.txt'
+    config.write_text('dtparam=audio=on\n' + ONOFF_SHIM_LINES)
+
+    result = run_onoff_shim('ENABLE_ONOFF_SHIM=true\nsetup_onoff_shim', tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert config.read_text() == 'dtparam=audio=on\n' + ONOFF_SHIM_LINES
+    assert installed_hook(tmp_path).read_bytes() == ONOFF_SHIM_HOOK.read_bytes()
+
+
 def test_onoff_shim_is_skipped_unless_chosen(tmp_path):
     config = tmp_path / 'config.txt'
     config.write_text('dtparam=audio=on\n')
 
-    result = run('setup_onoff_shim.sh', 'ENABLE_ONOFF_SHIM=false\nsetup_onoff_shim', tmp_path)
+    result = run_onoff_shim('ENABLE_ONOFF_SHIM=false\nsetup_onoff_shim', tmp_path)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert config.read_text() == 'dtparam=audio=on\n'
+    assert not installed_hook(tmp_path).exists()
 
 
 @pytest.mark.parametrize('existing', [
@@ -135,11 +171,12 @@ def test_onoff_shim_leaves_conflicting_overlays_alone(tmp_path, existing):
     config.write_text(f'dtparam=audio=on\n{existing}\n')
 
     code = 'ENABLE_ONOFF_SHIM=true\nsetup_onoff_shim\nprintf "FIN=%s\\n" "$FIN_MESSAGE"'
-    result = run('setup_onoff_shim.sh', code, tmp_path)
+    result = run_onoff_shim(code, tmp_path)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert config.read_text() == f'dtparam=audio=on\n{existing}\n'
     assert f"FIN=The OnOff SHIM was not set up: '{existing}'" in result.stdout
+    assert not installed_hook(tmp_path).exists()
 
 
 @pytest.mark.parametrize('other_pin', [
@@ -152,7 +189,7 @@ def test_onoff_shim_ignores_other_pins_and_comments(tmp_path, other_pin):
     config = tmp_path / 'config.txt'
     config.write_text(f'{other_pin}\n')
 
-    result = run('setup_onoff_shim.sh', 'ENABLE_ONOFF_SHIM=true\nsetup_onoff_shim', tmp_path)
+    result = run_onoff_shim('ENABLE_ONOFF_SHIM=true\nsetup_onoff_shim', tmp_path)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert config.read_text() == f'{other_pin}\n' + ONOFF_SHIM_LINES
@@ -162,7 +199,7 @@ def test_onoff_shim_stops_on_a_damaged_configuration(tmp_path):
     config = tmp_path / 'config.txt'
     config.write_text('# Phoniebox: Pimoroni OnOff SHIM\n')
 
-    result = run('setup_onoff_shim.sh', 'ENABLE_ONOFF_SHIM=true\nsetup_onoff_shim', tmp_path)
+    result = run_onoff_shim('ENABLE_ONOFF_SHIM=true\nsetup_onoff_shim', tmp_path)
 
     assert result.returncode == 1
     assert 'dtoverlay=gpio-shutdown' in result.stdout
