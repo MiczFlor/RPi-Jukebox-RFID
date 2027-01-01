@@ -5,6 +5,7 @@ Idle Shutdown Set Form
 -->
         <!-- input-group -->
         <?php
+        require_once __DIR__.'/utils/AtJob.php';
         /*
         * Values for pulldown form
         */
@@ -19,22 +20,11 @@ Idle Shutdown Set Form
         */
         if ($idletimevalue != "0") {
             $shutdowntime = exec("sudo atq -q i | awk '{print $5}'");
-            $unixtime = time();
             /*
-            * For the night owls: if the shutdown time is after midnight (and so on the next day),
-            * $shutdowntime is something like 00:30:00 and time() is e.g. 23:45:00.
-            * strtotime($shutdowntime) returns the unix time for today and we get a negative
-            * value in the calculation below.
-            * This is fixed by subtracting a day from the current time, as we only need the difference.
+            * atq prints the local system time, so compare it with the local system time
+            * and not with time()/strtotime(), which use the PHP time zone (UTC by default).
             */
-            if ($unixtime > strtotime($shutdowntime)) {
-                $unixtime = $unixtime - 86400;
-            }
-            $remainingtime = (strtotime($shutdowntime)-$unixtime)/60;
-            $remainingtimedisplay = round($remainingtime);
-            if($remainingtimedisplay > 60) {
-                $remainingtimedisplay = 60;
-            }
+            $remainingtimedisplay = \JukeBox\Utils\AtJob::remainingMinutes($shutdowntime, exec("date +%H:%M:%S"));
         }
         //$shutdowntime = 1;// debug
         //$remainingtimedisplay = 20;// debug
