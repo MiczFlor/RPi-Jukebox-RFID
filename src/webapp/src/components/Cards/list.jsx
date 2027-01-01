@@ -65,8 +65,8 @@ const CardsList = ({ cardsList, recordings = [] }) => {
             </Avatar>
           </ListItemAvatar>
           <ListItemText
-            primary={cardId}
-            secondary={describe(card)}
+            primary={card.nickname || cardId}
+            secondary={card.nickname ? `${cardId} · ${describe(card)}` : describe(card)}
           />
         </ListItemButton>
       </ListItem>

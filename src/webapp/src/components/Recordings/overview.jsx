@@ -26,6 +26,7 @@ const RecordingsOverview = () => {
   const [searchParams] = useSearchParams();
   const isSelecting = searchParams.get('isSelecting') === 'true';
   const cardId = searchParams.get('cardId') || undefined;
+  const nickname = searchParams.get('nickname') ?? undefined;
   const { state: pubsub = {} } = useContext(PubSubContext);
   const recordingsChanged = pubsub['recorder.recordings.has_changed'];
 
@@ -65,7 +66,7 @@ const RecordingsOverview = () => {
 
   const assign = (recording) => {
     const actionData = buildActionData('recordings', 'play_recording', { folder: recording.folder });
-    navigate('/cards/register', { state: { registerCard: { actionData, cardId } } });
+    navigate('/cards/register', { state: { registerCard: { actionData, cardId, nickname } } });
   };
 
   const confirm = async () => {
@@ -80,7 +81,7 @@ const RecordingsOverview = () => {
 
   return (
     <>
-      {isSelecting && <SelectionHeader cardId={cardId} />}
+      {isSelecting && <SelectionHeader cardId={cardId} nickname={nickname} />}
       <Grid container id="recordings" size={12} sx={{ padding: '10px' }}>
         <Header title={t('recordings.overview.title')} />
         <RecorderStatus state={pubsub['recorder.state']} />

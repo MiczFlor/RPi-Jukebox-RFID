@@ -117,7 +117,9 @@
     },
     "form": {
       "no-card-swiped": "Bitte scanne eine Karte um einen ID zu erhalten. Diese wird dann zur Registrierung einer neuen Aktion verwendet.",
-      "no-card-id": "Keine Karten-ID vorhanden"
+      "no-card-id": "Keine Karten-ID vorhanden",
+      "nickname": "Spitzname",
+      "nickname-help": "Optional. Wird in der Kartenliste angezeigt, damit du die Karte leichter erkennst."
     },
     "list": {
       "no-cards-registered": "Es wurden noch keine Karten registriert!",

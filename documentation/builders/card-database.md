@@ -79,8 +79,8 @@ placed on the reader, the volume is increased.
 
 ### nickname: text (default: none)
 
-A name that helps you recognise the card. It has no effect on what the
-card does.
+A name that helps you recognise the card. The Web App shows it in the
+card list. It has no effect on what the card does.
 
 ``` yaml
 '0006':

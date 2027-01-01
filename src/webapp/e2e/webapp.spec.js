@@ -675,6 +675,23 @@ test('cards route shows its loading state while RPC is pending', async ({ page }
   expect(consoleErrors).toEqual([]);
 });
 
+test('a card can be given a nickname', async ({ page }) => {
+  const consoleErrors = collectConsoleErrors(page);
+  const { rpcCalls } = await mockBackend(page);
+  await page.goto('/#/cards');
+
+  await page.getByText('0001234567').click();
+  await page.getByLabel('Nickname').fill('Bedtime stories');
+  await expectStableLayout(page);
+  await page.getByRole('button', { name: 'Save' }).click();
+
+  await expect(page).toHaveURL(/#\/cards\/?$/);
+  expect(
+    rpcCalls.find(call => call.plugin === 'set_card_nickname')?.kwargs
+  ).toEqual({ card_id: '0001234567', nickname: 'Bedtime stories' });
+  expect(consoleErrors).toEqual([]);
+});
+
 test('RPC failures leave navigation and an error state available', async ({ page }) => {
   await mockBackend(page, { failRpc: true });
   await page.goto('/#/cards');

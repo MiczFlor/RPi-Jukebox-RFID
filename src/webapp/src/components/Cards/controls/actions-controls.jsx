@@ -17,13 +17,20 @@ import {
 const ActionsControls = ({
   actionData,
   cardId,
+  nickname,
+  isNicknameOnlyChange = false,
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { '*': path } = useParams();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
-  const handleRegisterCard = async () => {
+  const saveNickname = () => request('setCardNickname', {
+    card_id: cardId.toString(),
+    nickname,
+  });
+
+  const registerCard = () => {
     const args = getArgsValues(actionData);
     const { command: cmd_alias } = getActionAndCommand(actionData);
 
@@ -32,9 +39,15 @@ const ActionsControls = ({
       cmd_alias,
       overwrite: true,
       ...(args.length && { args }),
+      ...(nickname !== undefined && { nickname }),
     };
 
-    const { error } = await request('registerCard', kwargs);
+    return request('registerCard', kwargs);
+  };
+
+  const handleSave = async () => {
+    // Registering rewrites the whole entry, which would drop options only set in the card database
+    const { error } = await (isNicknameOnlyChange ? saveNickname() : registerCard());
 
     if (error) {
       return console.error(error);
@@ -73,7 +86,7 @@ const ActionsControls = ({
         }
         <Button
           color="primary"
-          onClick={() => handleRegisterCard(cardId)}
+          onClick={handleSave}
           size="small"
         >
           {t('general.buttons.save')}
@@ -83,7 +96,7 @@ const ActionsControls = ({
         open={deleteDialogOpen}
         onClose={() => setDeleteDialogOpen(false)}
         doDelete={handleDeleteCard}
-        cardId={cardId}
+        cardId={nickname ? `${nickname} (${cardId})` : cardId}
       />
     </>
   );
