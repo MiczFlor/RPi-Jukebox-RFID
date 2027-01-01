@@ -2,23 +2,23 @@
 namespace JukeBox\Utils;
 
 /**
- * Util class for the idle shutdown display
+ * Util class for jobs scheduled with at (idle shutdown, timers)
  * @package JukeBox\Utils
  */
-class IdleShutdown {
+class AtJob {
 
     /**
-     * Minutes left until the scheduled idle shutdown, at most 60.
+     * Minutes left until a job scheduled with at runs, at most 60.
      *
      * Both times must be given as local system time (HH:MM:SS), as printed by
      * `atq` and `date`. They are compared as times of day, so the result does
      * not depend on the PHP time zone (UTC if date.timezone is not set).
      * @param   string|null $shutdowntime   time of the at job, empty if none is scheduled
-     * @param   string      $localNow       current local system time
-     * @return  int|null                    remaining minutes, null without scheduled job
+     * @param   string|null $localNow       current local system time, empty if it is unknown
+     * @return  int|null                    remaining minutes, null without scheduled job or local time
      */
     public static function remainingMinutes($shutdowntime, $localNow) {
-        if ($shutdowntime === null || $shutdowntime === '') {
+        if ($shutdowntime === null || $shutdowntime === '' || $localNow === null || $localNow === '') {
             return null;
         }
         $seconds = self::secondsOfDay($shutdowntime) - self::secondsOfDay($localNow);

@@ -4,6 +4,7 @@ Sleep Timer Set Form
 -->
         <!-- input-group -->          
         <?php
+        require_once __DIR__.'/utils/AtJob.php';
         /*
         * Values for pulldown form
         */
@@ -13,22 +14,8 @@ Sleep Timer Set Form
         */
         $sleeptimervalue = exec("sudo atq -q t | awk '{print $5}'");
         if ($sleeptimervalue != "") {
-            $unixtime = time();
-            /*
-            * For the night owls: if the shutdown time is after midnight (and so on the next day), 
-            * $shutdowntime is something like 00:30:00 and time() is e.g. 23:45:00.
-            * strtotime($shutdowntime) returns the unix time for today and we get a negative 
-            * value in the calculation below.
-            * This is fixed by subtracting a day from the current time, as we only need the difference.
-            */
-            if ($unixtime > strtotime($sleeptimervalue)) {
-                $unixtime = $unixtime - 86400;
-            }
-            $remainingsleeptimer = (strtotime($sleeptimervalue)-$unixtime)/60;
-            if($remainingsleeptimer > 60) {
-                $remainingsleeptimer = 60;
-            }
-            $remainingsleeptimerselect = round($remainingsleeptimer);
+            // atq prints local system time: compare with local system time, not the PHP time zone
+            $remainingsleeptimerselect = \JukeBox\Utils\AtJob::remainingMinutes($sleeptimervalue, exec("date +%H:%M:%S")) ?? 0;
         }
         else {
             $remainingsleeptimerselect = 0;

@@ -5,7 +5,7 @@ Idle Shutdown Set Form
 -->
         <!-- input-group -->
         <?php
-        require_once __DIR__.'/utils/IdleShutdown.php';
+        require_once __DIR__.'/utils/AtJob.php';
         /*
         * Values for pulldown form
         */
@@ -24,7 +24,7 @@ Idle Shutdown Set Form
             * atq prints the local system time, so compare it with the local system time
             * and not with time()/strtotime(), which use the PHP time zone (UTC by default).
             */
-            $remainingtimedisplay = \JukeBox\Utils\IdleShutdown::remainingMinutes($shutdowntime, exec("date +%H:%M:%S"));
+            $remainingtimedisplay = \JukeBox\Utils\AtJob::remainingMinutes($shutdowntime, exec("date +%H:%M:%S"));
         }
         //$shutdowntime = 1;// debug
         //$remainingtimedisplay = 20;// debug
@@ -32,7 +32,7 @@ Idle Shutdown Set Form
         <div class="col-md-4 col-sm-6">
             <div class="row" style="margin-bottom:1em;">
               <div class="col-xs-6">
-              <h4><?php print $lang['globalIdleShutdown']; ?></h4>
+              <h4><?php print $lang['globalAtJob']; ?></h4>
                 <form name='idletime' method='post' action='<?php print $_SERVER['PHP_SELF']; ?>'>
                   <div class="input-group my-group">
                     <select id="idletime" name="idletime" class="selectpicker form-control">
