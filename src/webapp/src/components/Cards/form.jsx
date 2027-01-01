@@ -6,6 +6,7 @@ import {
   CardContent,
   CardHeader,
   Grid,
+  TextField,
   Typography
 } from '@mui/material';
 import BookmarkIcon from '@mui/icons-material/Bookmark';
@@ -29,6 +30,9 @@ const CardsForm = ({
   cardId,
   actionData,
   setActionData,
+  nickname,
+  setNickname,
+  isNicknameOnlyChange = false,
 }) => {
   const { t } = useTranslation();
 
@@ -53,16 +57,28 @@ const CardsForm = ({
             <CardContent>
               {cardId &&
                 <>
+                  <TextField
+                    fullWidth
+                    helperText={t('cards.form.nickname-help')}
+                    label={t('cards.form.nickname')}
+                    onChange={(event) => setNickname(event.target.value)}
+                    slotProps={{ htmlInput: { maxLength: 60 } }}
+                    sx={{ marginBottom: '20px' }}
+                    value={nickname ?? ''}
+                  />
                   <Grid container sx={{ alignItems: 'center' }}>
                     <ControlsSelector
                       actionData={actionData}
                       setActionData={setActionData}
                       cardId={cardId}
+                      nickname={nickname}
                     />
                   </Grid>
                   <ActionsControls
                     actionData={actionData}
                     cardId={cardId}
+                    nickname={nickname}
+                    isNicknameOnlyChange={isNicknameOnlyChange}
                   />
                 </>
               }

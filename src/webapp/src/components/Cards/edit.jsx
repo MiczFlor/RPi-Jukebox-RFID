@@ -13,6 +13,8 @@ const CardsEdit = () => {
   const { t } = useTranslation();
   const { cardId } = useParams();
   const [actionData, setActionData] = useState({});
+  const [nickname, setNickname] = useState(undefined);
+  const [saved, setSaved] = useState(undefined);
 
   useEffect(() => {
     const loadCardList = async () => {
@@ -22,13 +24,16 @@ const CardsEdit = () => {
         if (result && result[cardId]) {
           const {
             action: { args },
-            from_alias: command
+            from_alias: command,
+            nickname: savedNickname = '',
           } = result[cardId];
 
           const action = findActionByCommand(command);
           const actionData = buildActionData(action, command, args);
 
           setActionData(actionData);
+          setNickname(savedNickname);
+          setSaved({ actionData, nickname: savedNickname });
         }
 
         if (error) {
@@ -40,12 +45,19 @@ const CardsEdit = () => {
     loadCardList();
   }, [cardId]);
 
+  const isNicknameOnlyChange = saved !== undefined
+    && actionData === saved.actionData
+    && nickname !== saved.nickname;
+
   return (
     <CardsForm
       title={t('cards.edit.edit-card')}
       cardId={cardId}
       actionData={actionData}
       setActionData={setActionData}
+      nickname={nickname}
+      setNickname={setNickname}
+      isNicknameOnlyChange={isNicknameOnlyChange}
     />
   );
 };

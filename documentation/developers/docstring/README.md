@@ -309,6 +309,7 @@
   * [list\_cards](#components.rfid.cards.list_cards)
   * [delete\_card](#components.rfid.cards.delete_card)
   * [register\_card](#components.rfid.cards.register_card)
+  * [set\_card\_nickname](#components.rfid.cards.set_card_nickname)
   * [register\_card\_custom](#components.rfid.cards.register_card_custom)
   * [save\_card\_database](#components.rfid.cards.save_card_database)
 * [components.rfid](#components.rfid)
@@ -4466,7 +4467,8 @@ Provide a summarized, decoded list of all card actions
 
 This is intended as basis for a formatter function
 
-Format: 'id': {decoded_function_call, ignore_same_id_delay, ignore_card_removal_action, description, from_alias}
+Format: 'id': {decoded_function_call, ignore_same_id_delay, ignore_card_removal_action, description, from_alias,
+nickname}
 
 
 <a id="components.rfid.cards.delete_card"></a>
@@ -4496,7 +4498,8 @@ def register_card(card_id: str,
                   ignore_card_removal_action: Optional[bool] = None,
                   ignore_same_id_delay: Optional[bool] = None,
                   overwrite: bool = False,
-                  auto_save: bool = True)
+                  auto_save: bool = True,
+                  nickname: Optional[str] = None)
 ```
 
 Register a new card based on quick-selection
@@ -4510,6 +4513,28 @@ If you are going to call this through the RPC it will get a little verbose
                               args=['0009', 'inc_volume'],
                               kwargs={'args': [15], 'ignore_same_id_delay': True, 'overwrite': True})
 
+**Arguments**:
+
+- `nickname`: Name to recognise the card by. None keeps the existing nickname, an empty string deletes it.
+
+<a id="components.rfid.cards.set_card_nickname"></a>
+
+#### set\_card\_nickname
+
+```python
+@plugs.register
+def set_card_nickname(card_id: str,
+                      nickname: str,
+                      auto_save: bool = True)
+```
+
+Set the nickname of a registered card and leave the rest of its entry unchanged
+
+**Arguments**:
+
+- `card_id`: ID of a registered card
+- `nickname`: Name to recognise the card by. An empty string deletes the nickname.
+- `auto_save`: Save the card database afterwards
 
 <a id="components.rfid.cards.register_card_custom"></a>
 

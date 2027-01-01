@@ -155,6 +155,7 @@ const LibraryLists = () => {
   const [searchParams] = useSearchParams();
   const [isSelecting] = useState(searchParams.get('isSelecting'));
   const [cardId] = useState(searchParams.get('cardId'));
+  const [nickname] = useState(searchParams.get('nickname') ?? undefined);
   const [musicFilter, setMusicFilter] = useState('');
   const [sources, setSources] = useState([LOCAL_SOURCE]);
   const [isLoadingSources, setIsLoadingSources] = useState(true);
@@ -183,6 +184,7 @@ const LibraryLists = () => {
       registerCard: {
         actionData,
         cardId,
+        nickname,
       },
     };
 

@@ -77,6 +77,18 @@ placed on the reader, the volume is increased.
     ignore_card_removal_action: true
 ```
 
+### nickname: text (default: none)
+
+A name that helps you recognise the card. The Web App shows it in the
+card list. It has no effect on what the card does.
+
+``` yaml
+'0006':
+    alias: play_card
+    args: [path/to/folder]
+    nickname: large white card
+```
+
 ## Recorder cards
 
 The [kid recorder](./recordings.md) uses three aliases:
@@ -103,14 +115,14 @@ configuration. A full RPC action can also be specified using the
 following syntax:
 
 ``` yaml
-'0006':
+'0007':
     # Option 1: Omit the keyword 'alias'
     # Here: Set the volume to level 12
     package: volume
     plugin: ctrl
     method: set_volume
     args: [12]
-'0007':
+'0008':
     # Option 2: Set 'alias' to custom
     # Here: Set the volume to level 12
     alias: custom

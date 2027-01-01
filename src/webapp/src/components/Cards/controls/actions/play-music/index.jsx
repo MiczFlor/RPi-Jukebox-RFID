@@ -22,6 +22,7 @@ import SelectedSingle from './selected-single';
 const SelectPlayMusic = ({
   actionData,
   cardId,
+  nickname,
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -32,7 +33,8 @@ const SelectPlayMusic = ({
   const selectMusic = () => {
     const searchParams = createSearchParams({
       isSelecting: true,
-      cardId
+      cardId,
+      ...(nickname !== undefined && { nickname }),
     });
 
     navigate({

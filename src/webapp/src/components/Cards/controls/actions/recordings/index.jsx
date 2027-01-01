@@ -23,6 +23,7 @@ import {
 const SelectRecording = ({
   actionData,
   cardId,
+  nickname,
 }) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -46,6 +47,7 @@ const SelectRecording = ({
     const searchParams = createSearchParams({
       isSelecting: true,
       cardId,
+      ...(nickname !== undefined && { nickname }),
     });
 
     navigate({

@@ -8,14 +8,14 @@ import {
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 
-const SelectionHeader = ({ cardId }) => {
+const SelectionHeader = ({ cardId, nickname }) => {
   const { t } = useTranslation();
   const theme = useTheme();
   const navigate = useNavigate();
 
   const cancel = () => {
     navigate('/cards/register', {
-      state: { registerCard: { actionData: {}, cardId } },
+      state: { registerCard: { actionData: {}, cardId, nickname } },
     });
   };
 

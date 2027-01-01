@@ -53,6 +53,10 @@ const commands = {
     _package: 'cards',
     plugin: 'register_card',
   },
+  setCardNickname: {
+    _package: 'cards',
+    plugin: 'set_card_nickname',
+  },
   deleteCard: {
     _package: 'cards',
     plugin: 'delete_card',
