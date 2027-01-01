@@ -32,7 +32,7 @@ Idle Shutdown Set Form
         <div class="col-md-4 col-sm-6">
             <div class="row" style="margin-bottom:1em;">
               <div class="col-xs-6">
-              <h4><?php print $lang['globalAtJob']; ?></h4>
+              <h4><?php print $lang['globalIdleShutdown']; ?></h4>
                 <form name='idletime' method='post' action='<?php print $_SERVER['PHP_SELF']; ?>'>
                   <div class="input-group my-group">
                     <select id="idletime" name="idletime" class="selectpicker form-control">
