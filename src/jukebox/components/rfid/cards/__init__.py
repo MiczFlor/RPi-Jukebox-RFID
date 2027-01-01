@@ -31,13 +31,23 @@ cfg_cards = jukebox.cfghandler.get_handler('cards')
 cfg_main = jukebox.cfghandler.get_handler('jukebox')
 
 
+def _store_nickname(card_entry: Dict, nickname: str):
+    """Write the nickname to the card entry. An empty string deletes it"""
+    nickname = nickname.strip()
+    if nickname:
+        card_entry['nickname'] = nickname
+    else:
+        card_entry.pop('nickname', None)
+
+
 @plugs.register
 def list_cards():
     """Provide a summarized, decoded list of all card actions
 
     This is intended as basis for a formatter function
 
-    Format: 'id': {decoded_function_call, ignore_same_id_delay, ignore_card_removal_action, description, from_alias}"""
+    Format: 'id': {decoded_function_call, ignore_same_id_delay, ignore_card_removal_action, description, from_alias,
+    nickname}"""
     card_list = {}
     with cfg_cards:
         for card_id, card_action in cfg_cards.items():
@@ -64,6 +74,9 @@ def list_cards():
             alias = card_action.get('alias', None)
             if alias is not None:
                 card_list[card_id]['from_alias'] = alias
+            nickname = card_action.get('nickname', None)
+            if nickname is not None:
+                card_list[card_id]['nickname'] = str(nickname)
     return card_list
 
 
@@ -92,7 +105,8 @@ def register_card(card_id: str, cmd_alias: str,
                   args: Optional[List] = None, kwargs: Optional[Dict] = None,
                   ignore_card_removal_action: Optional[bool] = None, ignore_same_id_delay: Optional[bool] = None,
                   overwrite: bool = False,
-                  auto_save: bool = True):
+                  auto_save: bool = True,
+                  nickname: Optional[str] = None):
     """Register a new card based on quick-selection
 
     If you are going to call this through the RPC it will get a little verbose
@@ -104,6 +118,7 @@ def register_card(card_id: str, cmd_alias: str,
                                   args=['0009', 'inc_volume'],
                                   kwargs={'args': [15], 'ignore_same_id_delay': True, 'overwrite': True})
 
+    :param nickname: Name to recognise the card by. None keeps the existing nickname, an empty string deletes it.
     """
     if cmd_alias not in cmd_alias_definitions.keys():
         msg = f"Unknown RPC command alias: '{cmd_alias}'"
@@ -114,7 +129,12 @@ def register_card(card_id: str, cmd_alias: str,
             msg = f"Card already registered: '{card_id}'. Abort. (use overwrite=True to overrule)"
             log.error(msg)
             raise KeyError(msg)
-        cfg_cards[card_id] = {'alias': cmd_alias}
+        if nickname is None:
+            # Hand-written nicknames may be empty or a number
+            nickname = str(cfg_cards.getn(card_id, 'nickname') or '')
+        card_entry = {'alias': cmd_alias}
+        _store_nickname(card_entry, nickname)
+        cfg_cards[card_id] = card_entry
         if args is not None:
             cfg_cards[card_id]['args'] = args
         if kwargs is not None:
@@ -123,6 +143,25 @@ def register_card(card_id: str, cmd_alias: str,
             cfg_cards[card_id]['ignore_same_id_delay'] = ignore_same_id_delay
         if ignore_card_removal_action is not None:
             cfg_cards[card_id]['ignore_card_removal_action'] = ignore_card_removal_action
+        if auto_save:
+            cfg_cards.save()
+    publishing.get_publisher().send(f'{plugs.loaded_as(__name__)}.database.has_changed', time.ctime())
+
+
+@plugs.register
+def set_card_nickname(card_id: str, nickname: str, auto_save: bool = True):
+    """Set the nickname of a registered card and leave the rest of its entry unchanged
+
+    :param card_id: ID of a registered card
+    :param nickname: Name to recognise the card by. An empty string deletes the nickname.
+    :param auto_save: Save the card database afterwards
+    """
+    with cfg_cards:
+        if card_id not in cfg_cards.keys():
+            msg = f"Attempt to name non-existing card: '{card_id}'"
+            log.error(msg)
+            raise KeyError(msg)
+        _store_nickname(cfg_cards[card_id], nickname)
         if auto_save:
             cfg_cards.save()
     publishing.get_publisher().send(f'{plugs.loaded_as(__name__)}.database.has_changed', time.ctime())
