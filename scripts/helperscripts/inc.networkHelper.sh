@@ -40,6 +40,12 @@ is_NetworkManager_enabled() {
     fi
 }
 
+# Access point profiles (e.g. the autohotspot) are no networks to connect to and must be left alone.
+_is_access_point_profile() {
+    local uuid="$1"
+    [[ "$(nmcli -g 802-11-wireless.mode connection show "$uuid")" == "ap" ]]
+}
+
 WPA_CONF="/etc/wpa_supplicant/wpa_supplicant.conf"
 clear_wireless_networks() {
     if [[ $(is_dhcpcd_enabled) == true ]]; then
@@ -48,7 +54,7 @@ clear_wireless_networks() {
 
     if [[ $(is_NetworkManager_enabled) == true ]]; then
         nmcli -g UUID,TYPE,ACTIVE connection show | grep  "^.*:.*:no$" | grep -F "wireless" | cut -d : -f 1 | \
-            while read uuid; do sudo nmcli connection delete "$uuid"; done
+            while read uuid; do _is_access_point_profile "$uuid" || sudo nmcli connection delete "$uuid"; done
     fi
 }
 
@@ -110,6 +116,10 @@ get_wireless_networks() {
 
         for network_profile in $network_profiles
         do
+            if _is_access_point_profile "$network_profile"; then
+                continue
+            fi
+
             local result=$(sudo nmcli --show-secrets -t -f 802-11-wireless.ssid,802-11-wireless-security.psk,connection.autoconnect-priority con show $network_profile)
             local ssid=$(echo "$result" | grep -F "802-11-wireless.ssid" | cut -d : -f 2)
             local pass=$(echo "$result" | grep -F "802-11-wireless-security.psk" | cut -d : -f 2)
